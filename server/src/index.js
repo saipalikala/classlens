@@ -1,0 +1,96 @@
+import express from "express";
+import cors from "cors";
+import multer from "multer";
+import path from "node:path";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import Anthropic from "@anthropic-ai/sdk";
+import { explain, capture, USE_MOCK } from "./ai.js";
+import { stats } from "./pricing.js";
+import { SAMPLE_CODE } from "./mock.js";
+
+const app = express();
+const PORT = process.env.PORT || 4000;
+
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || true }));
+app.use(express.json({ limit: "200kb" }));
+
+const ALLOWED_IMAGES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => cb(null, ALLOWED_IMAGES.includes(file.mimetype)),
+});
+
+app.get("/api/health", (_req, res) => res.json({ ok: true, mock: USE_MOCK }));
+
+app.get("/api/sample", (_req, res) => res.json({ code: SAMPLE_CODE, language: "python" }));
+
+app.get("/api/stats", (_req, res) => {
+  const savedPct = stats.baselineUsd > 0 ? (1 - stats.costUsd / stats.baselineUsd) * 100 : 0;
+  res.json({ ...stats, savedPct });
+});
+
+app.post("/api/capture", upload.single("image"), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "Upload a JPG, PNG, WEBP or GIF image (max 5 MB)." });
+    const result = await capture({ base64: req.file.buffer.toString("base64"), mediaType: req.file.mimetype });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post("/api/explain", async (req, res, next) => {
+  try {
+    const { selection, context = "", mode = "quick", history = [], question } = req.body || {};
+    if (typeof selection !== "string" || !selection.trim()) {
+      return res.status(400).json({ error: "Highlight some text first." });
+    }
+    if (selection.length > 2000) {
+      return res.status(400).json({ error: "That selection is too long. Highlight a smaller part." });
+    }
+    const safeHistory = Array.isArray(history)
+      ? history
+          .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+          .slice(-10)
+      : [];
+    const result = await explain({
+      selection: selection.trim(),
+      context: String(context).slice(0, 1500),
+      mode: mode === "deep" ? "deep" : "quick",
+      history: safeHistory,
+      question: typeof question === "string" && question.trim() ? question.trim().slice(0, 500) : undefined,
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// In production, serve the built React app from the same server (one Railway service).
+const here = path.dirname(fileURLToPath(import.meta.url));
+const clientDist = path.resolve(here, "../../client/dist");
+if (fs.existsSync(clientDist)) {
+  app.use(express.static(clientDist));
+  app.get(/^\/(?!api).*/, (_req, res) => res.sendFile(path.join(clientDist, "index.html")));
+}
+
+// Central error handler: friendly messages, details in the server log.
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  if (err instanceof Anthropic.AuthenticationError) {
+    return res.status(500).json({ error: "The server's AI key is invalid. Check ANTHROPIC_API_KEY." });
+  }
+  if (err instanceof Anthropic.RateLimitError) {
+    return res.status(429).json({ error: "Too many requests right now. Try again in a moment." });
+  }
+  if (err instanceof Anthropic.APIError) {
+    return res.status(502).json({ error: "The AI service had a problem. Please try again." });
+  }
+  res.status(err.status || 500).json({ error: err.message || "Something went wrong." });
+});
+
+app.listen(PORT, () => {
+  console.log(`ClassLens API on http://localhost:${PORT} ${USE_MOCK ? "(mock AI mode: no API key set)" : "(live AI)"}`);
+});

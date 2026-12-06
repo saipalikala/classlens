@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+/*
+  ClassLens design tokens
+  - Monochrome base (Apple-style): near-black ink on warm off-white.
+  - ONE brand color: Highlighter Amber. Highlighting is the core action of the app,
+    so the brand color is literally the color of a highlighter.
+*/
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+
+  --color-brand: #ffc23d; /* Highlighter Amber: fills, highlights, focus */
+  --color-brand-soft: #fff5d9; /* tinted backgrounds */
+  --color-brand-ink: #8a5a00; /* amber text on white (passes WCAG AA) */
+
+  --color-ink: #111111;
+  --color-canvas: #fafaf9;
+}
+
+body {
+  @apply bg-canvas text-ink antialiased;
+}
+
+/* Selecting text in the code view looks like a highlighter */
+.code-view ::selection {
+  background: var(--color-brand);
+  color: var(--color-ink);
+}
+
+/* Wordmark: "Lens" sits on a highlighter stroke */
+.marker {
+  background: linear-gradient(transparent 58%, var(--color-brand) 58%, var(--color-brand) 92%, transparent 92%);
+  padding: 0 0.08em;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-pop-in {
+  animation: pop-in 0.16s ease-out;
+}
+
+@keyframes word-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+.animate-word-in {
+  animation: word-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop-in,
+  .animate-word-in {
+    animation: none;
+  }
+}
