@@ -14,6 +14,17 @@ Rules:
 - Write plain text, not Markdown.
 - Never rewrite the whole program.`;
 
+const MATERIAL_SYSTEM = `You are ClassLens, a friendly tutor. A student is reading their teacher's class material.
+They highlighted something they don't understand. Explain ONLY the highlighted part.
+
+Rules:
+- Explain what it means in THIS material, using the surrounding text as context.
+- QUICK mode: 2-3 short sentences in plain words. No headings, no lists.
+- DEEP mode: up to about 150 words. You may add one simple everyday example.
+- For follow-up questions, answer the question directly and briefly.
+- If the material doesn't say, explain from general knowledge and say that it isn't in the notes.
+- Write plain text, not Markdown.`;
+
 const CAPTURE_PROMPT = `This is a photo of a classroom screen or projector showing code.
 Transcribe the code exactly as written, keeping indentation.
 Only fix obvious recognition errors caused by glare or blur (for example a missing closing bracket).
@@ -33,6 +44,26 @@ function remember(key, value) {
   cache.set(key, value);
 }
 
+export const generateQuick = (request) => provider.generate({ ...request, model: MODELS.quick, retries: 1 });
+
+// Free tiers allow few requests to strong models (Gemini 4 Hydrogen: 20 a day in December 2026).
+// When the strong model is used up or busy, the quick model answers instead of showing an error.
+let strongModelRestsUntil = 0;
+
+export async function generateStrong(request) {
+  if (MODELS.deep !== MODELS.quick && Date.now() >= strongModelRestsUntil) {
+    try {
+      return await provider.generate({ ...request, model: MODELS.deep, retries: 0 });
+    } catch (err) {
+      if (err.status !== 429 && err.status !== 502) throw err; // e.g. a wrong key: falling back won't help
+      // Don't make every student wait for the same failure.
+      strongModelRestsUntil = Date.now() + (err.status === 429 ? 10 * 60_000 : 60_000);
+      console.warn(`${MODELS.deep} is unavailable (${err.cause?.status ?? err.status}), using ${MODELS.quick} for now`);
+    }
+  }
+  return generateQuick(request);
+}
+
 /**
  * Explain a highlighted selection.
  * @param {object} args
@@ -41,13 +72,14 @@ function remember(key, value) {
  * @param {"quick"|"deep"} args.mode
  * @param {{role:"user"|"assistant", content:string}[]} args.history  earlier turns in this side thread
  * @param {string} [args.question] follow-up question
+ * @param {string} [args.material] title of the class material, when the highlight is from one
  */
-export async function explain({ selection, context, mode, history = [], question }) {
+export async function explain({ selection, context, mode, history = [], question, material }) {
   const isCodeBlock = selection.includes("\n") && selection.length > 80;
   // Routing: short and quick -> cheap model. Deep, follow-ups, or big code blocks -> stronger model.
   const tier = mode === "deep" || question || isCodeBlock ? "deep" : "quick";
 
-  const cacheKey = !question && history.length === 0 ? JSON.stringify([tier, selection, context]) : null;
+  const cacheKey = !question && history.length === 0 ? JSON.stringify([tier, material, selection, context]) : null;
   if (cacheKey && cache.has(cacheKey)) {
     const hit = cache.get(cacheKey);
     recordCacheHit(hit.usage);
@@ -58,20 +90,20 @@ export async function explain({ selection, context, mode, history = [], question
   if (USE_MOCK) {
     result = { ...(await mockExplain({ selection, tier, question })), model: MODELS[tier] };
   } else {
-    const firstTurn = `${tier.toUpperCase()} mode.
+    const firstTurn = `${tier.toUpperCase()} mode.${material ? `\nMaterial: ${material}` : ""}
 Highlighted: """${selection}"""
-Surrounding lines: """${context}"""`;
+Surrounding text: """${context}"""`;
     const messages = [{ role: "user", content: firstTurn }, ...history];
     if (question) messages.push({ role: "user", content: question });
 
-    result = await provider.generate({
-      model: MODELS[tier],
-      system: EXPLAIN_SYSTEM,
+    const request = {
+      system: material ? MATERIAL_SYSTEM : EXPLAIN_SYSTEM,
       messages,
       // Generous caps because they include hidden thinking; the prompt controls the answer's length.
       maxTokens: tier === "quick" ? 2000 : 6000,
       effort: tier === "quick" ? "low" : "medium",
-    });
+    };
+    result = await (tier === "quick" ? generateQuick : generateStrong)(request);
   }
 
   record(result.model, result.usage);
@@ -97,9 +129,10 @@ export async function capture({ base64, mediaType }) {
     : await provider.generate({
         model: MODELS.capture,
         messages: [{ role: "user", content: CAPTURE_PROMPT }],
-        image: { base64, mediaType },
+        attachment: { base64, mediaType },
         maxTokens: 16000,
         effort: "low",
+        retries: 1,
       });
 
   record(result.model, result.usage);

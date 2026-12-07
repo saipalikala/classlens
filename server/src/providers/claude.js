@@ -3,13 +3,16 @@ import { badKey, rateLimited, unavailable } from "./errors.js";
 
 let client;
 
-function toMessages(messages, image) {
+function toMessages(messages, attachment) {
   return messages.map((m, i) => {
-    if (!image || i !== 0) return { role: m.role, content: m.content };
+    if (!attachment || i !== 0) return { role: m.role, content: m.content };
     return {
       role: m.role,
       content: [
-        { type: "image", source: { type: "base64", media_type: image.mediaType, data: image.base64 } },
+        {
+          type: attachment.mediaType === "application/pdf" ? "document" : "image",
+          source: { type: "base64", media_type: attachment.mediaType, data: attachment.base64 },
+        },
         { type: "text", text: m.content },
       ],
     };
@@ -27,22 +30,23 @@ export const claude = {
   models: { quick: "claude-haiku-5-5", deep: "claude-sonnet-5-5", capture: "claude-haiku-5-5" },
   baseline: "claude-opus-5-5",
 
-  async generate({ model, system, messages, image, maxTokens, effort }) {
+  async generate({ model, system, messages, attachment, schema, maxTokens, effort, retries, timeout = 45_000 }) {
     client ??= new Anthropic();
     const params = {
       model,
       max_tokens: maxTokens,
-      output_config: { effort },
-      messages: toMessages(messages, image),
+      output_config: { effort, ...(schema && { format: { type: "json_schema", schema } }) },
+      messages: toMessages(messages, attachment),
       ...(system && { system }),
     };
+    const options = { maxRetries: retries, timeout };
     let response;
     try {
       // Sonnet 5.5: if a safety classifier declines, let the API retry on a fallback model.
       response =
         model === "claude-sonnet-5-5"
-          ? await client.beta.messages.create({ ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" })
-          : await client.messages.create(params);
+          ? await client.beta.messages.create({ ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }, options)
+          : await client.messages.create(params, options);
     } catch (err) {
       throw translateError(err);
     }

@@ -1,0 +1,279 @@
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import path from "node:path";
+import express from "express";
+import multer from "multer";
+import mammoth from "mammoth";
+import { db } from "./db.js";
+import { makeStudyGuide, planNextClass, sortQuestions } from "./teaching.js";
+
+export const classes = express.Router();
+
+const MAX_TEXT = 500_000;
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const hash = (s) => createHash("sha256").update(s).digest();
+
+// No 0/O or 1/I/L, so a code is easy to copy from the board.
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const newCode = () => Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+
+// ---------- Middleware ----------
+
+classes.param("code", (req, _res, next, code) => {
+  req.class = db.prepare("SELECT * FROM classes WHERE code = ?").get(code.toUpperCase());
+  next(req.class ? undefined : fail(404, "No class found with that code."));
+});
+
+// The teacher proves who they are with the secret key they got when creating the class.
+const isTeacher = (req) => timingSafeEqual(hash(req.get("x-teacher-key") || ""), Buffer.from(req.class.teacher_key_hash, "hex"));
+const teacherOnly = (req, _res, next) => next(isTeacher(req) ? undefined : fail(403, "Only this class's teacher can do that."));
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024 },
+  defParamCharset: "utf8", // keeps file names in Telugu, Hindi etc. readable
+});
+
+// ---------- Everyone with the class code ----------
+
+classes.post("/", (req, res) => {
+  const name = String(req.body?.name ?? "")
+    .trim()
+    .slice(0, 80);
+  if (!name) throw fail(400, "Give your class a name.");
+  const code = newCode();
+  const teacherKey = randomBytes(24).toString("base64url");
+  db.prepare("INSERT INTO classes (code, name, teacher_key_hash) VALUES (?, ?, ?)").run(
+    code,
+    name,
+    hash(teacherKey).toString("hex"),
+  );
+  res.status(201).json({ code, name, teacherKey });
+});
+
+classes.get("/:code", (req, res) => {
+  const materials = db
+    .prepare("SELECT id, title, kind, created_at AS createdAt FROM materials WHERE class_code = ? ORDER BY id DESC")
+    .all(req.class.code);
+  res.json({ code: req.class.code, name: req.class.name, materials });
+});
+
+classes.post("/:code/students", (req, res) => {
+  const studentId = String(req.body?.studentId ?? "").slice(0, 64);
+  const name = String(req.body?.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!studentId || name.length < 2) throw fail(400, "Enter your name.");
+  db.prepare(
+    `INSERT INTO students (class_code, student_id, name) VALUES (?, ?, ?)
+     ON CONFLICT (class_code, student_id) DO UPDATE SET name = excluded.name`,
+  ).run(req.class.code, studentId, name);
+  res.json({ code: req.class.code, className: req.class.name, name });
+});
+
+export function findMaterial(classCode, id) {
+  const m = db
+    .prepare("SELECT id, title, kind, body, guide FROM materials WHERE id = ? AND class_code = ?")
+    .get(Number(id) || 0, String(classCode).toUpperCase());
+  if (!m) throw fail(404, "That material was removed or doesn't exist.");
+  return m;
+}
+
+classes.get("/:code/materials/:id", (req, res) => {
+  const { id, title, kind, body, guide } = findMaterial(req.class.code, req.params.id);
+  res.json({ id, title, kind, text: body, guide: guide && JSON.parse(guide) });
+});
+
+classes.get("/:code/materials/:id/file", (req, res) => {
+  const { id, kind } = findMaterial(req.class.code, req.params.id);
+  if (kind !== "pdf") throw fail(404, "This material has no file.");
+  const { file } = db.prepare("SELECT file FROM materials WHERE id = ?").get(id);
+  res.set({ "Content-Type": "application/pdf", "X-Content-Type-Options": "nosniff" }).send(Buffer.from(file));
+});
+
+const MAX_GUIDE_PDF = 14 * 1024 * 1024; // the AI accepts 20 MB per request, and encoding adds a third
+const guidesInProgress = new Map(); // material id -> promise, so 40 students opening it cause one AI request
+
+classes.post("/:code/materials/:id/guide", async (req, res) => {
+  const material = findMaterial(req.class.code, req.params.id);
+  const { id } = material;
+  const again = req.body?.again === true && isTeacher(req); // only the teacher can replace a guide
+  if (material.guide && !again) return res.json(JSON.parse(material.guide));
+
+  if (!guidesInProgress.has(id)) {
+    const { file } = db.prepare("SELECT file FROM materials WHERE id = ?").get(id);
+    if (file?.length > MAX_GUIDE_PDF) throw fail(400, "This PDF is too big for a study guide. The limit is 14 MB.");
+    const job = makeStudyGuide({ title: material.title, body: material.body, file })
+      .then((guide) => {
+        db.prepare("UPDATE materials SET guide = ? WHERE id = ?").run(JSON.stringify(guide), id);
+        return guide;
+      })
+      .finally(() => guidesInProgress.delete(id));
+    guidesInProgress.set(id, job);
+  }
+  res.json(await guidesInProgress.get(id));
+});
+
+// ---------- Teacher only ----------
+
+async function readUpload(file) {
+  const ext = path.extname(file.originalname).toLowerCase();
+  if (ext === ".pdf") {
+    if (file.buffer.subarray(0, 5).toString() !== "%PDF-") throw fail(400, "That file isn't a valid PDF.");
+    return { kind: "pdf", file: file.buffer };
+  }
+  if (ext === ".docx") {
+    const { value } = await mammoth.extractRawText({ buffer: file.buffer }).catch(() => {
+      throw fail(400, "That Word file couldn't be opened. Try saving it as a PDF.");
+    });
+    return { kind: "text", body: value };
+  }
+  if (ext === ".txt" || ext === ".md") return { kind: "text", body: file.buffer.toString("utf8") };
+  throw fail(400, "Upload a PDF, Word (.docx), .txt or .md file. For slides, save them as a PDF first.");
+}
+
+classes.post("/:code/materials", teacherOnly, upload.single("file"), async (req, res) => {
+  const content = req.file ? await readUpload(req.file) : { kind: "text", body: String(req.body?.text ?? "") };
+  if (content.kind === "text") {
+    content.body = content.body
+      .replace(/\r\n/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    if (!content.body) throw fail(400, "There's no text in that. Try a different file.");
+    if (content.body.length > MAX_TEXT) throw fail(400, "Those notes are too long. Split them into smaller parts.");
+  }
+  const fallback = req.file ? path.parse(req.file.originalname).name : "Class notes";
+  const title = (String(req.body?.title ?? "").trim() || fallback).slice(0, 120);
+  const { lastInsertRowid } = db
+    .prepare("INSERT INTO materials (class_code, title, kind, body, file) VALUES (?, ?, ?, ?, ?)")
+    .run(req.class.code, title, content.kind, content.body ?? null, content.file ?? null);
+  res.status(201).json({ id: Number(lastInsertRowid), title, kind: content.kind });
+});
+
+classes.delete("/:code/materials/:id", teacherOnly, (req, res) => {
+  const { id } = findMaterial(req.class.code, req.params.id);
+  db.prepare("DELETE FROM materials WHERE id = ?").run(id); // its questions go too (ON DELETE CASCADE)
+  res.status(204).end();
+});
+
+// Finds the name behind a question. Questions from before the student gave a name stay anonymous.
+const WITH_NAME = `JOIN materials m ON m.id = q.material_id
+       LEFT JOIN students s ON s.class_code = m.class_code AND s.student_id = q.student_id AND q.created_at >= s.joined_at`;
+
+classes.get("/:code/insights", teacherOnly, (req, res) => {
+  const code = req.class.code;
+  const totals = db
+    .prepare(
+      `SELECT COUNT(*) AS total, COUNT(DISTINCT q.student_id) AS students,
+              COALESCE(SUM(q.kind = 'question'), 0) AS questions
+       FROM questions q JOIN materials m ON m.id = q.material_id WHERE m.class_code = ?`,
+    )
+    .get(code);
+  // "stuck" = students who needed more than the first explanation.
+  const topics = db
+    .prepare(
+      `SELECT m.id AS materialId, m.title AS material, MIN(q.selection) AS selection, MIN(q.place) AS place,
+              COUNT(DISTINCT q.student_id) AS students,
+              COUNT(DISTINCT CASE WHEN q.kind != 'highlight' THEN q.student_id END) AS stuck,
+              json_group_array(DISTINCT s.name) AS names
+       FROM questions q ${WITH_NAME} WHERE m.class_code = ?
+       GROUP BY m.id, q.topic ORDER BY students DESC, stuck DESC, MAX(q.id) DESC LIMIT 12`,
+    )
+    .all(code)
+    .map((t) => ({ ...t, names: JSON.parse(t.names).filter(Boolean) }));
+  const recent = db
+    .prepare(
+      `SELECT q.id, q.question, q.selection, q.place, q.type, s.name AS student, m.title AS material, q.created_at AS createdAt
+       FROM questions q ${WITH_NAME}
+       WHERE m.class_code = ? AND q.kind = 'question' ORDER BY q.id DESC LIMIT 100`,
+    )
+    .all(code);
+  const types = db
+    .prepare(
+      `SELECT q.type, COUNT(*) AS count, COUNT(DISTINCT q.student_id) AS students
+       FROM questions q JOIN materials m ON m.id = q.material_id
+       WHERE m.class_code = ? AND q.type IS NOT NULL GROUP BY q.type ORDER BY count DESC`,
+    )
+    .all(code);
+  const roster = db
+    .prepare(
+      `SELECT s.id, s.name, COUNT(q.id) AS asked, COUNT(DISTINCT CASE WHEN q.kind != 'highlight' THEN q.topic END) AS stuck
+       FROM students s LEFT JOIN questions q ON q.student_id = s.student_id AND q.created_at >= s.joined_at
+            AND q.material_id IN (SELECT id FROM materials WHERE class_code = s.class_code)
+       WHERE s.class_code = ? GROUP BY s.id ORDER BY stuck DESC, asked DESC, s.name COLLATE NOCASE`,
+    )
+    .all(code);
+  const { plan, plan_at: planAt } = req.class;
+  res.json({ ...totals, types, topics, recent, roster, plan: plan && { ...JSON.parse(plan), createdAt: planAt } });
+  sortNewQuestions(code).catch((err) => console.warn(`Questions not sorted yet, trying again later: ${err.message}`)); // runs after the response; the next refresh shows the result
+});
+
+function findStudent(req) {
+  const student = db.prepare("SELECT * FROM students WHERE id = ? AND class_code = ?").get(Number(req.params.id) || 0, req.class.code);
+  if (!student) throw fail(404, "That student isn't in this class.");
+  return student;
+}
+
+classes.get("/:code/students/:id", teacherOnly, (req, res) => {
+  const student = findStudent(req);
+  res.json(
+    db
+      .prepare(
+        `SELECT q.id, q.kind, q.selection, q.question, q.place, m.title AS material
+         FROM questions q JOIN materials m ON m.id = q.material_id
+         WHERE m.class_code = ? AND q.student_id = ? AND q.created_at >= ? ORDER BY q.id DESC LIMIT 100`,
+      )
+      .all(req.class.code, student.student_id, student.joined_at),
+  );
+});
+
+classes.delete("/:code/students/:id", teacherOnly, (req, res) => {
+  const student = findStudent(req);
+  db.prepare("DELETE FROM questions WHERE student_id = ? AND material_id IN (SELECT id FROM materials WHERE class_code = ?)").run(
+    student.student_id,
+    req.class.code,
+  );
+  db.prepare("DELETE FROM students WHERE id = ?").run(student.id);
+  res.status(204).end();
+});
+
+// Typed questions are sorted in batches, at most once a minute per class, to use few AI requests.
+const SORT_EVERY_MS = 60_000;
+const lastSorted = new Map();
+
+async function sortNewQuestions(code) {
+  if (Date.now() - (lastSorted.get(code) ?? 0) < SORT_EVERY_MS) return;
+  const rows = db
+    .prepare(
+      `SELECT q.id, q.question, substr(q.selection, 1, 150) AS about FROM questions q JOIN materials m ON m.id = q.material_id
+       WHERE m.class_code = ? AND q.type IS NULL ORDER BY q.id LIMIT 50`,
+    )
+    .all(code);
+  if (rows.length === 0) return;
+  lastSorted.set(code, Date.now());
+  const save = db.prepare("UPDATE questions SET type = ? WHERE id = ?");
+  for (const { id, type } of await sortQuestions(rows)) save.run(type, id);
+}
+
+classes.post("/:code/plan", teacherOnly, async (req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT q.student_id AS student, q.kind, q.selection, q.question, m.title AS material
+       FROM questions q JOIN materials m ON m.id = q.material_id WHERE m.class_code = ? ORDER BY q.id DESC LIMIT 150`,
+    )
+    .all(req.class.code);
+  if (rows.length === 0) throw fail(400, "No questions yet. Share the class code with your students first.");
+  const plan = await planNextClass(rows);
+  const createdAt = new Date().toISOString();
+  db.prepare("UPDATE classes SET plan = ?, plan_at = ? WHERE code = ?").run(JSON.stringify(plan), createdAt, req.class.code);
+  res.json({ ...plan, createdAt });
+});
+
+/** Save what a student asked so it shows up on the teacher's dashboard. */
+export function saveQuestion({ classCode, materialId, studentId, mode, selection, question, place }) {
+  const joined = db.prepare("SELECT 1 FROM students WHERE class_code = ? AND student_id = ?").get(classCode, studentId);
+  if (!joined) throw fail(403, "Enter your name on the class page first.");
+  const kind = question ? "question" : mode === "deep" ? "deeper" : "highlight";
+  const type = { highlight: "meaning", deeper: "depth", question: null }[kind]; // typed questions are sorted by AI later
+  const topic = selection.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "") || selection;
+  db.prepare(
+    "INSERT INTO questions (material_id, student_id, kind, type, selection, topic, question, place) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  ).run(materialId, studentId, kind, type, selection, topic, question ?? null, place);
+}

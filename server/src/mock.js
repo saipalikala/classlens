@@ -58,3 +58,44 @@ export async function mockExplain({ selection, tier, question }) {
   const usage = tier === "quick" ? { input_tokens: 260, output_tokens: 90 } : { input_tokens: 420, output_tokens: 260 };
   return { text: answer, usage };
 }
+
+export async function mockGuide() {
+  await wait(900);
+  return {
+    summary: "(Demo) This is where a short summary of the material appears. Add an AI key to get a real one.",
+    concepts: [
+      { name: "Recursion", explanation: "A function that calls itself on a smaller problem.", important: true },
+      { name: "Base case", explanation: "The condition that stops the calls.", important: false },
+    ],
+    mustKnow: ["Every recursive function needs a base case."],
+    practice: [{ question: "What happens without a base case?", answer: "The calls never stop and the stack overflows." }],
+  };
+}
+
+export async function mockTypes(questions) {
+  const rules = [
+    ["compare", /differen|same as|\bvs\b/i],
+    ["example", /example/i],
+    ["why", /\bwhy\b/i],
+    ["use", /\bwhen\b|\bwhere\b/i],
+    ["how", /\bhow\b/i],
+    ["meaning", /\bwhat\b|\bmean/i],
+  ];
+  return { answers: questions.map((q) => ({ id: q.id, type: rules.find(([, r]) => r.test(q.question))?.[0] ?? "other" })) };
+}
+
+export async function mockPlan() {
+  await wait(900);
+  return {
+    level: "(Demo) A description of your class's level appears here. Add an AI key to get a real one.",
+    concepts: [
+      {
+        concept: "Base case",
+        confusion: "Why the function has to stop.",
+        explain: "Compare it to walking down stairs: you stop when there are no stairs left.",
+        deeper: "Show what the call stack looks like with and without it.",
+        check: "What would factorial(-1) do?",
+      },
+    ],
+  };
+}

@@ -7,13 +7,14 @@ import { fileURLToPath } from "node:url";
 import { explain, capture } from "./ai.js";
 import { MODELS, PROVIDER_NAME, USE_MOCK } from "./providers/index.js";
 import { stats } from "./pricing.js";
+import { classes, findMaterial, saveQuestion } from "./classes.js";
 import { SAMPLE_CODE } from "./mock.js";
 
 const app = express();
 const PORT = process.env.PORT || 4000;
 
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || true }));
-app.use(express.json({ limit: "200kb" }));
+app.use(express.json({ limit: "2mb" })); // pasted class notes can be long
 
 const ALLOWED_IMAGES = ["image/jpeg", "image/png", "image/webp"];
 const upload = multer({
@@ -30,6 +31,8 @@ app.get("/api/stats", (_req, res) => {
   const savedPct = stats.baselineUsd > 0 ? (1 - stats.costUsd / stats.baselineUsd) * 100 : 0;
   res.json({ ...stats, savedPct });
 });
+
+app.use("/api/classes", classes);
 
 app.post("/api/capture", upload.single("image"), async (req, res, next) => {
   try {
@@ -55,14 +58,31 @@ app.post("/api/explain", async (req, res, next) => {
           .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
           .slice(-10)
       : [];
-    const result = await explain({
+    const ask = {
       selection: selection.trim(),
       context: String(context).slice(0, 1500),
       mode: mode === "deep" ? "deep" : "quick",
-      history: safeHistory,
       question: typeof question === "string" && question.trim() ? question.trim().slice(0, 500) : undefined,
-    });
-    res.json(result);
+    };
+
+    // Asked from class material: the teacher should see it, even if the AI call fails afterwards.
+    let material;
+    if (req.body.materialId) {
+      material = findMaterial(req.body.classCode, req.body.materialId);
+      ask.selection = ask.selection.replace(/\s+/g, " "); // PDF text breaks in the middle of sentences
+      // A teacher previewing their own notes sends no studentId, so they don't skew the dashboard.
+      if (req.body.studentId) {
+        saveQuestion({
+          ...ask,
+          classCode: String(req.body.classCode).toUpperCase(),
+          materialId: material.id,
+          studentId: String(req.body.studentId).slice(0, 64),
+          place: String(req.body.place ?? "").slice(0, 40) || null,
+        });
+      }
+    }
+
+    res.json(await explain({ ...ask, history: safeHistory, material: material?.title }));
   } catch (err) {
     next(err);
   }
@@ -78,9 +98,9 @@ if (fs.existsSync(clientDist)) {
 
 // Central error handler: friendly messages, details in the server log.
 app.use((err, _req, res, _next) => {
+  if (err.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: "That file is too big. Photos can be up to 5 MB, class notes up to 20 MB." });
   // Log only what helps debugging: raw SDK errors can contain request headers (and the API key).
-  console.error(`${err.name}: ${err.message}`, err.cause ? `| ${err.cause.status ?? ""} ${err.cause.body || err.cause.message}` : err.stack);
-  if (err.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: "That image is over 5 MB. Try a smaller one." });
+  if (!(err.status < 500)) console.error(`${err.name}: ${err.message}`, err.cause ? `| ${err.cause.status ?? ""} ${err.cause.body || err.cause.message}` : err.stack);
   res.status(err.status || 500).json({ error: err.message || "Something went wrong." });
 });
 

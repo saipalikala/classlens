@@ -9,19 +9,26 @@ they don't understand something, asking about it (to a person or a chatbot) inte
 2. **Understand:** highlight any word or line and get an explanation in a **side thread**. The main view stays
    clean, and every question has its own small conversation.
 
-> Status: **V1** (student core). Next: login and memory (V2), live classroom mode with a teacher confusion
-> dashboard (V3), explanations grounded in the teacher's course notes using RAG (V4).
+3. **Read:** teachers share notes with a class code; students read them in the app and highlight anything unclear.
+4. **See the gaps:** everything students ask shows up on the teacher's dashboard, with their name.
 
-## Features (V1)
+> Next: accounts, live updates with WebSockets, and answers that search across all of the teacher's notes (RAG).
+
+## Features
 
 - 📸 Photo → code using a vision model (camera on phones, drag-drop, or Ctrl+V a screenshot)
 - ✨ Highlight → popup → **Explain** (quick) or **Go deeper**
 - 🧵 Side threads with follow-up questions, separate from the main view
+- 📚 **Class material:** PDF (shown with its original layout), Word, text or pasted notes, read in the browser
+- 🧠 **Study guide:** summary, main concepts, must-know points and practice questions, made once per material and shared by the class
+- 🧑‍🏫 **Teacher dashboard:** where students get stuck, what kind of questions they ask (why, how, example, comparison…), and what they typed
+- 🗓️ **Plan for the next class:** what confuses students, and how to explain it clearly and in depth
 - 🔌 **Swappable AI provider:** Gemini (free tier) by default, Claude by changing one setting
 - 💸 **Cost-aware model routing**
   - Quick explanations → a small, fast model (Gemini 3.5 Flash-Lite)
   - Deep explanations, follow-ups and large code blocks → a stronger model (Gemini 4 Hydrogen)
-  - Only the highlight + 2 lines around it are sent, not the whole program
+  - If the stronger model is busy or its free limit is used up, the quick model answers instead
+  - Only the highlight and a little text around it are sent, not the whole document
   - In-memory cache: repeated questions (many students highlight the same thing) cost nothing
   - Live counter: requests, estimated cost at list price, and % saved compared to sending everything to one large model
 - 🧪 **Demo mode:** runs without an API key using realistic mock answers
@@ -30,14 +37,15 @@ they don't understand something, asking about it (to a person or a chatbot) inte
 
 | Layer | Tech |
 |---|---|
-| Frontend | React 19, Vite, Tailwind CSS v4 |
-| Backend | Node.js, Express, Multer (image upload) |
+| Frontend | React 19, Vite, Tailwind CSS v4, react-pdf |
+| Backend | Node.js, Express, Multer (uploads), Mammoth (Word files) |
+| Database | SQLite, using the driver built into Node |
 | AI | Google Gemini API (`@google/genai`), with Anthropic Claude (`@anthropic-ai/sdk`) as an alternative |
 | Deploy | Vercel (frontend) + Railway (backend), or the backend alone serving the built frontend |
 
 ## Run it locally
 
-You need Node.js 22 or newer.
+You need Node.js 22.13 or newer.
 
 ```bash
 cd classlens
@@ -66,9 +74,23 @@ AI_MODEL_DEEP=gemini-4-carbon      # or upgrade a single job to a stronger model
 |---|---|---|
 | `POST` | `/api/capture` | multipart `image` → `{ code, language, model, costUsd }` |
 | `POST` | `/api/explain` | `{ selection, context, mode: "quick"\|"deep", history?, question? }` → `{ answer, model, modelLabel, tier, cached, costUsd }` |
+| `POST` | `/api/classes` | `{ name }` → `{ code, name, teacherKey }` |
+| `GET` | `/api/classes/:code` | class name and list of material |
+| `POST` | `/api/classes/:code/students` | join: `{ studentId, name }` |
+| `GET` `DELETE` | `/api/classes/:code/students/:id` | 🔒 what one student asked, or remove them and their questions |
+| `GET` | `/api/classes/:code/materials/:id` | one material (`/file` for the PDF itself) |
+| `POST` | `/api/classes/:code/materials/:id/guide` | study guide; created on the first request, then reused |
+| `POST` | `/api/classes/:code/materials` | 🔒 upload `file`, or `{ title, text }` |
+| `DELETE` | `/api/classes/:code/materials/:id` | 🔒 delete it and its questions |
+| `GET` | `/api/classes/:code/insights` | 🔒 what students highlighted and asked |
+| `POST` | `/api/classes/:code/plan` | 🔒 AI plan for the next class |
 | `GET` | `/api/stats` | requests, cache hits, spend, % saved |
 | `GET` | `/api/sample` | sample code for demos |
 | `GET` | `/api/health` | `{ ok, mock, provider }` |
+
+🔒 = needs the `x-teacher-key` header. To ask about class material, `/api/explain` also takes `classCode`,
+`materialId`, `studentId` (a random id) and `place`. Names are stored in the database for the teacher only; they are
+never sent to the AI.
 
 ## How the routing works
 
@@ -90,6 +112,9 @@ Express serves `client/dist` automatically. Set `GEMINI_API_KEY` in Railway's va
 **Option B: split.** Deploy `client/` to Vercel with `VITE_API_URL=https://<your-railway-app>`, and `server/` to
 Railway with `CLIENT_ORIGIN=https://<your-vercel-app>`.
 
+Classes and notes live in a SQLite file. On Railway, add a volume and set `DATA_DIR` to its path, or everything is
+lost on each deploy.
+
 ## Project structure
 
 ```
@@ -97,12 +122,13 @@ server/src/
   index.js     Express routes, validation, error handling
   ai.js        prompts, routing and cache (knows nothing about a specific AI company)
   providers/   gemini.js and claude.js: same generate() function, different APIs
+  db.js        SQLite tables: classes, students, materials, questions
+  classes.js   class, upload and dashboard routes
+  teaching.js  study guides, sorting questions by type, class plans (AI answers as JSON)
   pricing.js   prices, cost/savings stats
   mock.js      demo mode answers
 client/src/
-  App.jsx                 state: code + side threads
-  components/CapturePanel photo / paste / sample
-  components/CodeView     code display, highlight detection, popup
-  components/ThreadCard   one side thread with follow-ups
-  components/StatsBar     live cost savings
+  pages/       ScanPage, ClassPage (join), ReaderPage (read + highlight), TeachPage (dashboard)
+  components/  HighlightPopup and Workspace are shared by code and class material
+  hooks/       useThreads (side conversations), useHash (tiny router)
 ```

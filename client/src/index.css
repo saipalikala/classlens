@@ -28,6 +28,12 @@ body {
   color: var(--color-ink);
 }
 
+/* In a PDF the real text is drawn on a canvas underneath, so the selectable copy stays invisible */
+.code-view .textLayer ::selection {
+  background: rgb(255 194 61 / 0.5);
+  color: transparent;
+}
+
 /* Wordmark: "Lens" sits on a highlighter stroke */
 .marker {
   background: linear-gradient(transparent 58%, var(--color-brand) 58%, var(--color-brand) 92%, transparent 92%);

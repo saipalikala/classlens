@@ -25,27 +25,24 @@ export default function ThreadCard({ thread, onAsk, onDeeper, onClose, onHover }
   function submit(e) {
     e.preventDefault();
     if (!question.trim() || thread.loading) return;
-    onAsk(thread.id, question.trim());
+    onAsk(thread, question.trim());
     setQuestion("");
   }
 
   return (
     <div
-      onMouseEnter={() => onHover(thread.lines)}
+      onMouseEnter={() => onHover(thread)}
       onMouseLeave={() => onHover(null)}
       className="animate-pop-in group rounded-2xl border border-stone-200 bg-white p-4 transition hover:border-stone-300"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 border-l-2 border-brand pl-2.5">
           <code className="line-clamp-2 font-mono text-[12.5px] text-ink">{thread.selection}</code>
-          <p className="mt-0.5 text-[11.5px] text-stone-400">
-            Line {thread.lines[0] + 1}
-            {thread.lines[1] !== thread.lines[0] ? `–${thread.lines[1] + 1}` : ""}
-          </p>
+          <p className="mt-0.5 text-[11.5px] text-stone-400">{thread.place}</p>
         </div>
         <button
           onClick={() => onClose(thread.id)}
-          className="rounded-full p-1 text-stone-300 opacity-0 transition hover:bg-stone-100 hover:text-stone-600 group-hover:opacity-100"
+          className="rounded-full p-1 text-stone-300 transition lg:opacity-0 hover:bg-stone-100 hover:text-stone-600 focus-visible:opacity-100 lg:group-hover:opacity-100"
           aria-label="Close thread"
         >
           <XIcon width={14} height={14} />
@@ -78,7 +75,7 @@ export default function ThreadCard({ thread, onAsk, onDeeper, onClose, onHover }
       {hasAnswer && !thread.loading && (
         <div className="mt-4">
           {!alreadyDeep && (
-            <button onClick={() => onDeeper(thread.id)} className="mb-2.5 text-[12.5px] text-stone-500 underline-offset-4 hover:text-ink hover:underline">
+            <button onClick={() => onDeeper(thread)} className="mb-2.5 text-[12.5px] text-stone-500 underline-offset-4 hover:text-ink hover:underline">
               Still confused? Go deeper
             </button>
           )}
