@@ -52,6 +52,7 @@ export default function ReaderPage({ code, id, preview }) {
   const secret = preview ? teacherKey(code) : undefined;
   const isTeacher = Boolean(secret);
   const threads = useThreads({
+    secret,
     // Teachers previewing their own notes are not counted as students.
     extra: { classCode: code, materialId: id, ...(!isTeacher && { studentId: studentId() }) },
   });

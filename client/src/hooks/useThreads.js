@@ -6,8 +6,9 @@ let nextId = 1;
 /**
  * Side threads: each highlight gets its own small conversation.
  * @param {object} extra  sent with every request, e.g. which class material the student is reading
+ * @param {string} secret teacher key, only when a teacher previews their own notes
  */
-export function useThreads({ extra, onSettled } = {}) {
+export function useThreads({ extra, secret, onSettled } = {}) {
   const [threads, setThreads] = useState([]);
 
   const update = (id, change) => setThreads((ts) => ts.map((t) => (t.id === id ? { ...t, ...change(t) } : t)));
@@ -15,13 +16,16 @@ export function useThreads({ extra, onSettled } = {}) {
   async function run(thread, body) {
     update(thread.id, () => ({ loading: true, error: "" }));
     try {
-      const { answer, ...meta } = await api.explain({
-        selection: thread.selection,
-        context: thread.context,
-        place: thread.place,
-        ...body,
-        ...extra,
-      });
+      const { answer, ...meta } = await api.explain(
+        {
+          selection: thread.selection,
+          context: thread.context,
+          place: thread.place,
+          ...body,
+          ...extra,
+        },
+        secret,
+      );
       update(thread.id, (t) => ({ loading: false, messages: [...t.messages, { role: "assistant", content: answer, ...meta }] }));
     } catch (err) {
       update(thread.id, () => ({ loading: false, error: err.message }));

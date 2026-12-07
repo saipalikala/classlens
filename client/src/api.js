@@ -29,7 +29,7 @@ export const api = {
     form.append("image", file);
     return request("/api/capture", { method: "POST", body: form });
   },
-  explain: (body) => request("/api/explain", json(body)),
+  explain: (body, key) => request("/api/explain", json(body, key && asTeacher(key))),
 
   // Classes: anyone with the code
   createClass: (name) => request("/api/classes", json({ name })),

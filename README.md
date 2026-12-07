@@ -115,6 +115,19 @@ Railway with `CLIENT_ORIGIN=https://<your-vercel-app>`.
 Classes and notes live in a SQLite file. On Railway, add a volume and set `DATA_DIR` to its path, or everything is
 lost on each deploy.
 
+Set `TRUST_PROXY=1` on Railway, so the usage limits can tell visitors apart.
+
+## Usage limits
+
+| What | Limit |
+|---|---|
+| Questions in a class | 15 a minute per student (not per address: a class often shares one Wi-Fi) |
+| Scanning without a class | 300 requests per 10 minutes per address |
+| AI requests per day | 1500 in total, 500 per class, 200 for everyone without a class (change in `.env`) |
+| New classes, joining, uploads, wrong codes | limited per hour or per 10 minutes, see `limits.js` |
+
+When many students ask the same thing at the same moment, they share one AI request.
+
 ## Project structure
 
 ```
@@ -125,6 +138,7 @@ server/src/
   db.js        SQLite tables: classes, students, materials, questions
   classes.js   class, upload and dashboard routes
   teaching.js  study guides, sorting questions by type, class plans (AI answers as JSON)
+  limits.js    rate limits and the daily AI budget
   pricing.js   prices, cost/savings stats
   mock.js      demo mode answers
 client/src/

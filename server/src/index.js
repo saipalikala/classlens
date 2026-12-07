@@ -7,13 +7,19 @@ import { fileURLToPath } from "node:url";
 import { explain, capture } from "./ai.js";
 import { MODELS, PROVIDER_NAME, USE_MOCK } from "./providers/index.js";
 import { stats } from "./pricing.js";
-import { classes, findMaterial, saveQuestion } from "./classes.js";
+import { classes, findMaterial, requireTeacherOf, saveQuestion } from "./classes.js";
+import { askLimit, perVisitor } from "./limits.js";
 import { SAMPLE_CODE } from "./mock.js";
 
 const app = express();
 const PORT = process.env.PORT || 4000;
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || true }));
+// Behind a host like Railway, the visitor's address comes from its proxy. Set TRUST_PROXY=1 there,
+// or all visitors look like one person to the rate limits. Never set it without a proxy: addresses could be faked.
+app.set("trust proxy", Number(process.env.TRUST_PROXY) || false);
+
+// Only needed when the frontend runs on another domain. Otherwise other websites can't call this API.
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || false }));
 app.use(express.json({ limit: "2mb" })); // pasted class notes can be long
 
 const ALLOWED_IMAGES = ["image/jpeg", "image/png", "image/webp"];
@@ -34,7 +40,7 @@ app.get("/api/stats", (_req, res) => {
 
 app.use("/api/classes", classes);
 
-app.post("/api/capture", upload.single("image"), async (req, res, next) => {
+app.post("/api/capture", perVisitor, upload.single("image"), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: "Upload a JPG, PNG or WEBP image (max 5 MB)." });
     const result = await capture({ base64: req.file.buffer.toString("base64"), mediaType: req.file.mimetype });
@@ -44,7 +50,7 @@ app.post("/api/capture", upload.single("image"), async (req, res, next) => {
   }
 });
 
-app.post("/api/explain", async (req, res, next) => {
+app.post("/api/explain", askLimit, async (req, res, next) => {
   try {
     const { selection, context = "", mode = "quick", history = [], question } = req.body || {};
     if (typeof selection !== "string" || !selection.trim()) {
@@ -57,6 +63,7 @@ app.post("/api/explain", async (req, res, next) => {
       ? history
           .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
           .slice(-10)
+          .map(({ role, content }) => ({ role, content: content.slice(0, 4000) }))
       : [];
     const ask = {
       selection: selection.trim(),
@@ -66,23 +73,26 @@ app.post("/api/explain", async (req, res, next) => {
     };
 
     // Asked from class material: the teacher should see it, even if the AI call fails afterwards.
-    let material;
+    let material, classCode;
     if (req.body.materialId) {
-      material = findMaterial(req.body.classCode, req.body.materialId);
+      classCode = String(req.body.classCode).toUpperCase();
+      material = findMaterial(classCode, req.body.materialId);
       ask.selection = ask.selection.replace(/\s+/g, " "); // PDF text breaks in the middle of sentences
       // A teacher previewing their own notes sends no studentId, so they don't skew the dashboard.
       if (req.body.studentId) {
         saveQuestion({
           ...ask,
-          classCode: String(req.body.classCode).toUpperCase(),
+          classCode,
           materialId: material.id,
           studentId: String(req.body.studentId).slice(0, 64),
           place: String(req.body.place ?? "").slice(0, 40) || null,
         });
+      } else {
+        requireTeacherOf(classCode, req); // otherwise leaving out the studentId would be a way around joining
       }
     }
 
-    res.json(await explain({ ...ask, history: safeHistory, material: material?.title }));
+    res.json(await explain({ ...ask, history: safeHistory, material: material?.title, classCode }));
   } catch (err) {
     next(err);
   }
@@ -98,13 +108,20 @@ if (fs.existsSync(clientDist)) {
 
 // Central error handler: friendly messages, details in the server log.
 app.use((err, _req, res, _next) => {
-  if (err.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: "That file is too big. Photos can be up to 5 MB, class notes up to 20 MB." });
+  if (err.code === "LIMIT_FILE_SIZE")
+    return res.status(413).json({ error: "That file is too big. Photos can be up to 5 MB, class notes up to 20 MB." });
   // Log only what helps debugging: raw SDK errors can contain request headers (and the API key).
-  if (!(err.status < 500)) console.error(`${err.name}: ${err.message}`, err.cause ? `| ${err.cause.status ?? ""} ${err.cause.body || err.cause.message}` : err.stack);
+  if (!(err.status < 500))
+    console.error(
+      `${err.name}: ${err.message}`,
+      err.cause ? `| ${err.cause.status ?? ""} ${err.cause.body || err.cause.message}` : err.stack,
+    );
   res.status(err.status || 500).json({ error: err.message || "Something went wrong." });
 });
 
 app.listen(PORT, () => {
-  console.log(`ClassLens API on http://localhost:${PORT} ${USE_MOCK ? "(demo mode: mock answers)" : `(live AI: ${PROVIDER_NAME})`}`);
+  console.log(
+    `ClassLens API on http://localhost:${PORT} ${USE_MOCK ? "(demo mode: mock answers)" : `(live AI: ${PROVIDER_NAME})`}`,
+  );
   if (!USE_MOCK) console.log("Models:", MODELS);
 });

@@ -5,10 +5,15 @@ import multer from "multer";
 import mammoth from "mammoth";
 import { db } from "./db.js";
 import { makeStudyGuide, planNextClass, sortQuestions } from "./teaching.js";
+import { guessLimit, joinLimit, newClassLimit, uploadLimit } from "./limits.js";
 
 export const classes = express.Router();
 
 const MAX_TEXT = 500_000;
+const MAX_CLASS_STORAGE = 200 * 1024 * 1024;
+const MAX_STUDENTS = 500;
+
+classes.use(guessLimit);
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const hash = (s) => createHash("sha256").update(s).digest();
 
@@ -35,7 +40,7 @@ const upload = multer({
 
 // ---------- Everyone with the class code ----------
 
-classes.post("/", (req, res) => {
+classes.post("/", newClassLimit, (req, res) => {
   const name = String(req.body?.name ?? "")
     .trim()
     .slice(0, 80);
@@ -57,10 +62,15 @@ classes.get("/:code", (req, res) => {
   res.json({ code: req.class.code, name: req.class.name, materials });
 });
 
-classes.post("/:code/students", (req, res) => {
+classes.post("/:code/students", joinLimit, (req, res) => {
   const studentId = String(req.body?.studentId ?? "").slice(0, 64);
-  const name = String(req.body?.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  const name = String(req.body?.name ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
   if (!studentId || name.length < 2) throw fail(400, "Enter your name.");
+  const { count } = db.prepare("SELECT COUNT(*) AS count FROM students WHERE class_code = ?").get(req.class.code);
+  if (count >= MAX_STUDENTS) throw fail(409, "This class is full. Tell your teacher.");
   db.prepare(
     `INSERT INTO students (class_code, student_id, name) VALUES (?, ?, ?)
      ON CONFLICT (class_code, student_id) DO UPDATE SET name = excluded.name`,
@@ -89,6 +99,8 @@ classes.get("/:code/materials/:id/file", (req, res) => {
 });
 
 const MAX_GUIDE_PDF = 14 * 1024 * 1024; // the AI accepts 20 MB per request, and encoding adds a third
+const RETRY_GUIDE_MS = 30_000;
+const guideFailedAt = new Map(); // material id -> time, so a failing guide isn't retried by every student at once
 const guidesInProgress = new Map(); // material id -> promise, so 40 students opening it cause one AI request
 
 classes.post("/:code/materials/:id/guide", async (req, res) => {
@@ -100,10 +112,17 @@ classes.post("/:code/materials/:id/guide", async (req, res) => {
   if (!guidesInProgress.has(id)) {
     const { file } = db.prepare("SELECT file FROM materials WHERE id = ?").get(id);
     if (file?.length > MAX_GUIDE_PDF) throw fail(400, "This PDF is too big for a study guide. The limit is 14 MB.");
-    const job = makeStudyGuide({ title: material.title, body: material.body, file })
+    if (Date.now() - (guideFailedAt.get(id) ?? 0) < RETRY_GUIDE_MS) {
+      throw fail(503, "The study guide couldn't be made just now. Please try again in half a minute.");
+    }
+    const job = makeStudyGuide(req.class.code, { title: material.title, body: material.body, file })
       .then((guide) => {
         db.prepare("UPDATE materials SET guide = ? WHERE id = ?").run(JSON.stringify(guide), id);
         return guide;
+      })
+      .catch((err) => {
+        guideFailedAt.set(id, Date.now());
+        throw err;
       })
       .finally(() => guidesInProgress.delete(id));
     guidesInProgress.set(id, job);
@@ -129,7 +148,7 @@ async function readUpload(file) {
   throw fail(400, "Upload a PDF, Word (.docx), .txt or .md file. For slides, save them as a PDF first.");
 }
 
-classes.post("/:code/materials", teacherOnly, upload.single("file"), async (req, res) => {
+classes.post("/:code/materials", teacherOnly, uploadLimit, upload.single("file"), async (req, res) => {
   const content = req.file ? await readUpload(req.file) : { kind: "text", body: String(req.body?.text ?? "") };
   if (content.kind === "text") {
     content.body = content.body
@@ -138,6 +157,14 @@ classes.post("/:code/materials", teacherOnly, upload.single("file"), async (req,
       .trim();
     if (!content.body) throw fail(400, "There's no text in that. Try a different file.");
     if (content.body.length > MAX_TEXT) throw fail(400, "Those notes are too long. Split them into smaller parts.");
+  }
+  const { used } = db
+    .prepare(
+      "SELECT COALESCE(SUM(COALESCE(length(file), 0) + COALESCE(length(body), 0)), 0) AS used FROM materials WHERE class_code = ?",
+    )
+    .get(req.class.code);
+  if (used + (content.file?.length ?? content.body.length) > MAX_CLASS_STORAGE) {
+    throw fail(413, "This class has used its 200 MB of space. Delete something you no longer need.");
   }
   const fallback = req.file ? path.parse(req.file.originalname).name : "Class notes";
   const title = (String(req.body?.title ?? "").trim() || fallback).slice(0, 120);
@@ -206,7 +233,9 @@ classes.get("/:code/insights", teacherOnly, (req, res) => {
 });
 
 function findStudent(req) {
-  const student = db.prepare("SELECT * FROM students WHERE id = ? AND class_code = ?").get(Number(req.params.id) || 0, req.class.code);
+  const student = db
+    .prepare("SELECT * FROM students WHERE id = ? AND class_code = ?")
+    .get(Number(req.params.id) || 0, req.class.code);
   if (!student) throw fail(404, "That student isn't in this class.");
   return student;
 }
@@ -249,7 +278,7 @@ async function sortNewQuestions(code) {
   if (rows.length === 0) return;
   lastSorted.set(code, Date.now());
   const save = db.prepare("UPDATE questions SET type = ? WHERE id = ?");
-  for (const { id, type } of await sortQuestions(rows)) save.run(type, id);
+  for (const { id, type } of await sortQuestions(code, rows)) save.run(type, id);
 }
 
 classes.post("/:code/plan", teacherOnly, async (req, res) => {
@@ -260,11 +289,17 @@ classes.post("/:code/plan", teacherOnly, async (req, res) => {
     )
     .all(req.class.code);
   if (rows.length === 0) throw fail(400, "No questions yet. Share the class code with your students first.");
-  const plan = await planNextClass(rows);
+  const plan = await planNextClass(req.class.code, rows);
   const createdAt = new Date().toISOString();
   db.prepare("UPDATE classes SET plan = ?, plan_at = ? WHERE code = ?").run(JSON.stringify(plan), createdAt, req.class.code);
   res.json({ ...plan, createdAt });
 });
+
+/** For routes outside /api/classes, where the class code is in the body. */
+export function requireTeacherOf(code, req) {
+  const found = db.prepare("SELECT teacher_key_hash FROM classes WHERE code = ?").get(code);
+  if (!found || !isTeacher({ class: found, get: (h) => req.get(h) })) throw fail(403, "Join the class with your name first.");
+}
 
 /** Save what a student asked so it shows up on the teacher's dashboard. */
 export function saveQuestion({ classCode, materialId, studentId, mode, selection, question, place }) {

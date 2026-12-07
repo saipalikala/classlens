@@ -2,6 +2,7 @@ import { provider, MODELS, USE_MOCK } from "./providers/index.js";
 import { AiError } from "./providers/errors.js";
 import { costOf, labelOf, record, recordCacheHit } from "./pricing.js";
 import { mockCapture, mockExplain } from "./mock.js";
+import { spendAiBudget } from "./limits.js";
 
 const EXPLAIN_SYSTEM = `You are ClassLens, a friendly tutor. A student is following code their teacher shows in class.
 They highlighted something they don't understand. Explain ONLY the highlighted part.
@@ -39,6 +40,10 @@ Do not use markdown code fences. If there is no code in the image, reply with ex
 const cache = new Map();
 const CACHE_LIMIT = 500;
 
+// Questions being answered right now. When 60 students highlight the same word at the same moment,
+// the first one asks the AI and the other 59 wait for that answer.
+const inProgress = new Map();
+
 function remember(key, value) {
   if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
   cache.set(key, value);
@@ -73,18 +78,37 @@ export async function generateStrong(request) {
  * @param {{role:"user"|"assistant", content:string}[]} args.history  earlier turns in this side thread
  * @param {string} [args.question] follow-up question
  * @param {string} [args.material] title of the class material, when the highlight is from one
+ * @param {string} [args.classCode] whose daily AI budget to use
  */
-export async function explain({ selection, context, mode, history = [], question, material }) {
+export async function explain({ selection, context, mode, history = [], question, material, classCode }) {
   const isCodeBlock = selection.includes("\n") && selection.length > 80;
   // Routing: short and quick -> cheap model. Deep, follow-ups, or big code blocks -> stronger model.
   const tier = mode === "deep" || question || isCodeBlock ? "deep" : "quick";
 
   const cacheKey = !question && history.length === 0 ? JSON.stringify([tier, material, selection, context]) : null;
-  if (cacheKey && cache.has(cacheKey)) {
-    const hit = cache.get(cacheKey);
+  const ask = () => askAi({ tier, selection, context, history, question, material, classCode });
+  if (!cacheKey) return ask(); // follow-ups are personal, so they are never shared
+
+  const shared = cache.get(cacheKey) ?? inProgress.get(cacheKey);
+  if (shared) {
+    const hit = await shared;
     recordCacheHit(hit.usage);
     return { ...hit, cached: true, costUsd: 0 };
   }
+
+  const job = ask();
+  inProgress.set(cacheKey, job);
+  try {
+    const { truncated, ...answer } = await job;
+    if (!truncated) remember(cacheKey, answer);
+    return answer;
+  } finally {
+    inProgress.delete(cacheKey);
+  }
+}
+
+async function askAi({ tier, selection, context, history, question, material, classCode }) {
+  spendAiBudget(classCode);
 
   let result;
   if (USE_MOCK) {
@@ -109,7 +133,7 @@ Surrounding text: """${context}"""`;
   record(result.model, result.usage);
   if (!result.text) throw new AiError("No answer came back for that one. Try highlighting a different part.", 502);
 
-  const out = {
+  return {
     answer: result.text,
     model: result.model,
     modelLabel: labelOf(result.model),
@@ -117,13 +141,13 @@ Surrounding text: """${context}"""`;
     usage: result.usage,
     cached: false,
     costUsd: costOf(result.model, result.usage),
+    truncated: Boolean(result.truncated),
   };
-  if (cacheKey && !result.truncated) remember(cacheKey, out);
-  return out;
 }
 
 /** Read code from a photo of a screen. */
 export async function capture({ base64, mediaType }) {
+  spendAiBudget();
   const result = USE_MOCK
     ? { ...(await mockCapture()), model: MODELS.capture }
     : await provider.generate({
@@ -144,7 +168,10 @@ export async function capture({ base64, mediaType }) {
   // Models sometimes add code fences even when told not to.
   const raw = result.text.replace(/^```\w*\r?\n/, "").replace(/\r?\n```$/, "");
   const match = raw.match(/^LANGUAGE:[ \t]*(.+)\r?\n([\s\S]*)$/);
-  const code = (match ? match[2] : raw).replace(/^```\w*\r?\n/, "").replace(/\r?\n```$/, "").trimEnd();
+  const code = (match ? match[2] : raw)
+    .replace(/^```\w*\r?\n/, "")
+    .replace(/\r?\n```$/, "")
+    .trimEnd();
 
   return {
     code,
