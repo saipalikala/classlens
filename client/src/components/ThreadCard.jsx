@@ -1,19 +1,16 @@
 import { useState } from "react";
 import { ArrowUpIcon, XIcon } from "./Icons.jsx";
 
-const MODEL_NAME = { "claude-haiku-5-5": "Haiku", "claude-sonnet-5-5": "Sonnet" };
-
-function Meta({ model, cached, costUsd }) {
+function Meta({ modelLabel, cached, costUsd }) {
   return (
     <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-stone-400">
-      <span>{MODEL_NAME[model] || model}</span>
-      <span>·</span>
+      <span>{modelLabel}</span>
       {cached ? (
         <span className="flex items-center gap-1 text-brand-ink">
-          <span className="h-1.5 w-1.5 rounded-full bg-brand" /> cached, free
+          <span className="h-1.5 w-1.5 rounded-full bg-brand" /> from cache
         </span>
       ) : (
-        <span>${costUsd?.toFixed(5)}</span>
+        costUsd != null && <span title="Estimate at the paid list price. Free-tier usage costs nothing.">· ≈${costUsd.toFixed(5)}</span>
       )}
     </p>
   );
@@ -64,7 +61,7 @@ export default function ThreadCard({ thread, onAsk, onDeeper, onClose, onHover }
           ) : (
             <div key={i}>
               <p className="whitespace-pre-wrap text-[14.5px] leading-relaxed text-stone-700">{m.content}</p>
-              <Meta model={m.model} cached={m.cached} costUsd={m.costUsd} />
+              <Meta modelLabel={m.modelLabel} cached={m.cached} costUsd={m.costUsd} />
             </div>
           ),
         )}

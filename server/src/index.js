@@ -4,8 +4,8 @@ import multer from "multer";
 import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import Anthropic from "@anthropic-ai/sdk";
-import { explain, capture, USE_MOCK } from "./ai.js";
+import { explain, capture } from "./ai.js";
+import { MODELS, PROVIDER_NAME, USE_MOCK } from "./providers/index.js";
 import { stats } from "./pricing.js";
 import { SAMPLE_CODE } from "./mock.js";
 
@@ -15,14 +15,14 @@ const PORT = process.env.PORT || 4000;
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || true }));
 app.use(express.json({ limit: "200kb" }));
 
-const ALLOWED_IMAGES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const ALLOWED_IMAGES = ["image/jpeg", "image/png", "image/webp"];
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => cb(null, ALLOWED_IMAGES.includes(file.mimetype)),
 });
 
-app.get("/api/health", (_req, res) => res.json({ ok: true, mock: USE_MOCK }));
+app.get("/api/health", (_req, res) => res.json({ ok: true, mock: USE_MOCK, provider: PROVIDER_NAME }));
 
 app.get("/api/sample", (_req, res) => res.json({ code: SAMPLE_CODE, language: "python" }));
 
@@ -33,7 +33,7 @@ app.get("/api/stats", (_req, res) => {
 
 app.post("/api/capture", upload.single("image"), async (req, res, next) => {
   try {
-    if (!req.file) return res.status(400).json({ error: "Upload a JPG, PNG, WEBP or GIF image (max 5 MB)." });
+    if (!req.file) return res.status(400).json({ error: "Upload a JPG, PNG or WEBP image (max 5 MB)." });
     const result = await capture({ base64: req.file.buffer.toString("base64"), mediaType: req.file.mimetype });
     res.json(result);
   } catch (err) {
@@ -78,19 +78,13 @@ if (fs.existsSync(clientDist)) {
 
 // Central error handler: friendly messages, details in the server log.
 app.use((err, _req, res, _next) => {
-  console.error(err);
-  if (err instanceof Anthropic.AuthenticationError) {
-    return res.status(500).json({ error: "The server's AI key is invalid. Check ANTHROPIC_API_KEY." });
-  }
-  if (err instanceof Anthropic.RateLimitError) {
-    return res.status(429).json({ error: "Too many requests right now. Try again in a moment." });
-  }
-  if (err instanceof Anthropic.APIError) {
-    return res.status(502).json({ error: "The AI service had a problem. Please try again." });
-  }
+  // Log only what helps debugging: raw SDK errors can contain request headers (and the API key).
+  console.error(`${err.name}: ${err.message}`, err.cause ? `| ${err.cause.status ?? ""} ${err.cause.body || err.cause.message}` : err.stack);
+  if (err.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: "That image is over 5 MB. Try a smaller one." });
   res.status(err.status || 500).json({ error: err.message || "Something went wrong." });
 });
 
 app.listen(PORT, () => {
-  console.log(`ClassLens API on http://localhost:${PORT} ${USE_MOCK ? "(mock AI mode: no API key set)" : "(live AI)"}`);
+  console.log(`ClassLens API on http://localhost:${PORT} ${USE_MOCK ? "(demo mode: mock answers)" : `(live AI: ${PROVIDER_NAME})`}`);
+  if (!USE_MOCK) console.log("Models:", MODELS);
 });

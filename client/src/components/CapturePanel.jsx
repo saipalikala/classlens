@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
+import { shrinkImage } from "../shrinkImage.js";
 import RotatingWord from "./RotatingWord.jsx";
 import { ArrowUpIcon, CameraIcon, TextIcon } from "./Icons.jsx";
 
@@ -23,7 +24,7 @@ export default function CapturePanel({ onCode }) {
     setPreview(URL.createObjectURL(file));
     setLoading(true);
     try {
-      onCode(await api.capture(file));
+      onCode(await api.capture(await shrinkImage(file)));
     } catch (err) {
       setError(err.message);
     } finally {

@@ -18,8 +18,7 @@ for num, value in results.items():
 export async function mockCapture() {
   await wait(900);
   return {
-    code: SAMPLE_CODE,
-    language: "python",
+    text: `LANGUAGE: python\n${SAMPLE_CODE}`,
     usage: { input_tokens: 1600, output_tokens: 120 },
   };
 }
@@ -54,8 +53,8 @@ export async function mockExplain({ selection, tier, question }) {
   } else {
     answer = `(Mock ${tier} explanation) "${selection.slice(0, 60)}" would be explained here in ${
       tier === "quick" ? "2-3 simple sentences" : "more depth with an example"
-    }. Add your ANTHROPIC_API_KEY to the server's .env file to get real explanations.`;
+    }. Add your AI key to the server's .env file to get real explanations.`;
   }
   const usage = tier === "quick" ? { input_tokens: 260, output_tokens: 90 } : { input_tokens: 420, output_tokens: 260 };
-  return { answer, usage };
+  return { text: answer, usage };
 }

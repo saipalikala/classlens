@@ -32,7 +32,7 @@ export default function App() {
       const r = await api.explain(body);
       updateThread(thread.id, (t) => ({
         loading: false,
-        messages: [...t.messages, { role: "assistant", content: r.answer, model: r.model, tier: r.tier, cached: r.cached, costUsd: r.costUsd }],
+        messages: [...t.messages, { role: "assistant", content: r.answer, modelLabel: r.modelLabel, tier: r.tier, cached: r.cached, costUsd: r.costUsd }],
       }));
     } catch (err) {
       updateThread(thread.id, { loading: false, error: err.message });
