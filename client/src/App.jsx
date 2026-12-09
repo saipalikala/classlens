@@ -1,75 +1,79 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { api } from "./api.js";
-import StatsBar from "./components/StatsBar.jsx";
-import { NeedsName } from "./components/NameForm.jsx";
+import ErrorBoundary from "./components/ErrorBoundary.jsx";
+import { DemoContext } from "./components/Header.jsx";
 import { useHash } from "./hooks/useHash.js";
 import ClassPage from "./pages/ClassPage.jsx";
+import HomePage from "./pages/HomePage.jsx";
 import ReaderPage from "./pages/ReaderPage.jsx";
 import ScanPage from "./pages/ScanPage.jsx";
 import TeachPage from "./pages/TeachPage.jsx";
-import { teacherKey } from "./storage.js";
+import { forgetClass, studentName, teacherKey } from "./storage.js";
 
-const NAV = [
-  { label: "Scan", href: "#/", page: undefined },
-  { label: "Class", href: "#/class", page: "class" },
-  { label: "Teach", href: "#/teach", page: "teach" },
-];
+// "Unit 2" comes before "Unit 10", whatever order the teacher uploaded them in.
+const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
+
+/** The class a student is in. */
+function useRoom(code, id) {
+  const [state, setState] = useState({});
+
+  // Also runs when another note is opened, so newly added notes show up.
+  useEffect(() => {
+    if (!code) return;
+    let current = true;
+    api.getClass(code).then(
+      (room) => current && setState({ code, room: { ...room, materials: room.materials.sort(byTitle) } }),
+      (e) => {
+        if (!current) return;
+        const gone = e.status === 404 && studentName(code);
+        if (gone) forgetClass(code); // don't keep a notebook that can't be opened
+        setState({ code, error: gone ? "That class doesn't exist anymore, so its notebook was removed." : e.message });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [code, id]);
+
+  return state.code === code ? state : {};
+}
 
 export default function App() {
   const [page, rawCode, id, mode] = useHash();
-  const code = rawCode?.toUpperCase();
-  const preview = mode === "preview" && Boolean(teacherKey(code));
-  const [stats, setStats] = useState(null);
-  const [mock, setMock] = useState(false);
+  const code = page === "class" || page === "teach" ? rawCode?.toUpperCase() : undefined;
+  const preview = page === "class" && mode === "preview" && Boolean(teacherKey(code));
+  const { room, error } = useRoom(page === "class" && !preview ? code : undefined, id);
+
+  const [, refresh] = useReducer((n) => n + 1, 0); // after joining or renaming, which is kept in storage
+  const [demo, setDemo] = useState(false);
 
   useEffect(() => {
-    api.health().then((h) => setMock(h.mock)).catch(() => {});
+    api
+      .health()
+      .then((h) => setDemo(h.mock))
+      .catch(() => {});
   }, []);
 
-  const refreshStats = useCallback(() => api.stats().then(setStats).catch(() => {}), []);
+  const title = room?.name ?? { scan: "Scan code", teach: "Teach" }[page];
+  useEffect(() => {
+    document.title = title ? `${title} | ClassLens` : "ClassLens";
+  }, [title]);
+
+  // The keys make React start fresh when another class is opened.
+  let content = <HomePage />;
+  if (preview) content = <ReaderPage key={`${code}/${id}`} code={code} id={id} preview />;
+  else if (page === "teach") content = <TeachPage key={code} code={code} linkKey={id} />;
+  else if (page === "scan") content = <ScanPage showCode={rawCode === "code"} />;
+  else if (page === "class" && error) content = <HomePage error={error} code={code} />;
+  else if (page === "class" && room) content = <ClassPage key={code} room={room} id={id} onJoined={refresh} />;
+  else if (page === "class" && code)
+    content = <p className="animate-thinking pt-[35vh] text-center text-soft">Opening your notebook</p>;
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-40 flex h-14 items-center justify-between gap-4 border-b border-stone-200/70 bg-canvas/80 px-4 backdrop-blur-xl sm:px-6">
-        <div className="flex items-center gap-3 sm:gap-6">
-          <a href="#/" className="text-[17px] font-semibold tracking-tight text-ink">
-            Class<span className="marker">Lens</span>
-          </a>
-          <nav className="flex">
-            {NAV.map((n) => (
-              <a
-                key={n.label}
-                href={n.href}
-                aria-current={page === n.page ? "page" : undefined}
-                className={`rounded-full px-3 py-1 text-[13.5px] hover:text-ink ${page === n.page ? "bg-stone-200/60 text-ink" : "text-stone-500"}`}
-              >
-                {n.label}
-              </a>
-            ))}
-          </nav>
-          {mock && (
-            <span className="rounded-full border border-stone-200 px-2 py-0.5 text-[11.5px] text-stone-500" title="No API key set on the server">
-              Demo
-            </span>
-          )}
-        </div>
-        {!page && <StatsBar stats={stats} />}
-      </header>
-
-      {/* The keys make React start fresh when the class or material changes. */}
-      {page === "class" && id && preview ? (
-        <ReaderPage key={`${code}/${id}/preview`} code={code} id={id} preview />
-      ) : page === "class" && id ? (
-        <NeedsName key={`${code}/${id}`} code={code}>
-          <ReaderPage code={code} id={id} />
-        </NeedsName>
-      ) : page === "class" ? (
-        <ClassPage key={code} code={code} />
-      ) : page === "teach" ? (
-        <TeachPage key={code} code={code} linkKey={id} />
-      ) : (
-        <ScanPage onSettled={refreshStats} />
-      )}
-    </div>
+    <DemoContext.Provider value={demo}>
+      <div className="h-dvh overflow-y-auto">
+        <ErrorBoundary key={`${page}/${code}`}>{content}</ErrorBoundary>
+      </div>
+    </DemoContext.Provider>
   );
 }

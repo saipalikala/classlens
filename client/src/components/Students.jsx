@@ -26,30 +26,30 @@ function Details({ code, secret, student, onRemoved }) {
 
   return (
     <div className="pb-5 pl-4">
-      {error && <p className="text-[13.5px] text-red-600">{error}</p>}
-      {asked?.length === 0 && <p className="text-[14px] text-stone-500">Joined, but hasn't asked anything yet.</p>}
+      {error && <p className="text-[14.5px] text-red-600">{error}</p>}
+      {asked?.length === 0 && <p className="text-[14px] text-soft">Joined, but hasn't asked anything yet.</p>}
       <ul className="space-y-3">
         {asked?.map((q) => (
           <li key={q.id}>
             <p className="break-words text-[14.5px] text-ink">{q.question ?? q.selection}</p>
-            <p className="line-clamp-1 text-[13px] text-stone-500">
-              {q.question ? `Typed question about “${q.selection}”` : WHAT[q.kind]}, {where(q)}
+            <p className="line-clamp-1 text-[14px] text-soft">
+              {q.question ? `Typed question${q.selection ? ` about “${q.selection}”` : ""}` : WHAT[q.kind]}, {where(q)}
             </p>
           </li>
         ))}
       </ul>
-      <div className="mt-4 flex gap-4 text-[13px]">
+      <div className="mt-4 flex gap-4 text-[14px]">
         {confirming ? (
           <>
             <button onClick={remove} className="text-red-600">
               Remove {student.name} and all their questions
             </button>
-            <button onClick={() => setConfirming(false)} className="text-stone-500">
+            <button onClick={() => setConfirming(false)} className="text-soft">
               Keep
             </button>
           </>
         ) : (
-          <button onClick={() => setConfirming(true)} className="text-stone-500 hover:text-red-600">
+          <button onClick={() => setConfirming(true)} className="text-soft hover:text-red-600">
             Remove student
           </button>
         )}
@@ -65,19 +65,16 @@ export default function Students({ code, secret, students, onChange }) {
 
   return (
     <section>
-      <h2 className="text-[17px] font-semibold text-ink">
-        Students <span className="font-normal text-stone-500">{students.length}</span>
-      </h2>
-      <ul className="mt-3 divide-y divide-stone-200 border-y border-stone-200">
+      <ul className="divide-y divide-line border-y border-line">
         {students.map((s) => (
           <li key={s.id}>
             <button
               onClick={() => setOpen(open === s.id ? null : s.id)}
               aria-expanded={open === s.id}
-              className="flex w-full items-baseline justify-between gap-4 py-3.5 text-left hover:text-stone-600"
+              className="flex w-full items-baseline justify-between gap-4 py-3.5 text-left hover:text-soft"
             >
-              <span className="min-w-0 truncate text-[15px]">{s.name}</span>
-              <span className="shrink-0 text-[13px] tabular-nums text-stone-600">
+              <span className="min-w-0 truncate text-[16px]">{s.name}</span>
+              <span className="shrink-0 text-[14px] tabular-nums text-soft">
                 {s.asked === 0 ? "Nothing asked yet" : `Asked ${plural(s.asked, "time")}`}
                 {s.stuck > 0 && `, stuck on ${plural(s.stuck, "topic")}`}
               </span>

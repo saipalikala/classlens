@@ -27,12 +27,12 @@ function LazyPage({ number, width, ratio }) {
   return (
     <div ref={ref} className="mb-4">
       {scanned && (
-        <p className="mb-2 text-[12.5px] text-stone-600">Page {number} is a picture, so its text can't be highlighted.</p>
+        <p className="mb-2 text-[14px] text-stone-700">Page {number} is a picture, so its text can't be highlighted.</p>
       )}
       <div
         data-block
         data-place={`Page ${number}`}
-        className="overflow-hidden rounded-lg border border-stone-200 bg-white"
+        className="overflow-hidden border border-line bg-white"
         style={loaded ? undefined : { height: width * ratio }} // reserves the space, so the text below doesn't jump
       >
         {visible && (
@@ -82,7 +82,8 @@ export default function PdfViewer({ url }) {
         loading={message("Opening the PDF…")}
         error={message("This PDF couldn't be opened.")}
       >
-        {width > 0 && Array.from({ length: pdf.pages }, (_, i) => <LazyPage key={i} number={i + 1} width={width} ratio={pdf.ratio} />)}
+        {width > 0 &&
+          Array.from({ length: pdf.pages }, (_, i) => <LazyPage key={i} number={i + 1} width={width} ratio={pdf.ratio} />)}
       </Document>
     </div>
   );

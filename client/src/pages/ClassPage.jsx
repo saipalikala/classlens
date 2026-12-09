@@ -1,93 +1,133 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api } from "../api.js";
-import { joinedClasses, studentName } from "../storage.js";
-import ClassList from "../components/ClassList.jsx";
-import NameForm from "../components/NameForm.jsx";
+import Header, { Crumb } from "../components/Header.jsx";
+import Notebook, { LabelInput, LabelLine } from "../components/Notebook.jsx";
+import { joinedClasses, openedNotes, rememberJoined, savedThreads, studentId, studentName } from "../storage.js";
+import ReaderPage from "./ReaderPage.jsx";
 
-function JoinForm({ error, initial = "" }) {
-  const [code, setCode] = useState(initial);
+/** Joining a class = writing your name on the notebook. */
+function NamePage({ room, onDone }) {
+  // Already typed it for another class? Then suggest the same name.
+  const [name, setName] = useState(studentName(room.code) ?? joinedClasses()[0]?.student ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const joined = await api.joinClass(room.code, studentId(), name);
+      rememberJoined(joined.code, joined.className, joined.name);
+      onDone();
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
 
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-16 pt-[12vh]">
-      <h1 className="text-3xl font-semibold tracking-tight text-ink">Join your class</h1>
-      <p className="mt-3 text-[16px] text-stone-500">Enter the 6-character code your teacher shared.</p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          window.location.hash = `/class/${code}`;
-        }}
-        className="mt-8 flex gap-2"
-      >
-        <input
-          autoFocus
-          aria-label="Class code"
-          value={code}
-          onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
-          maxLength={6}
-          autoComplete="off"
-          placeholder="ABC234"
-          className="min-w-0 flex-1 rounded-2xl border border-stone-200 bg-white px-4 py-3 font-mono text-lg tracking-[0.2em] placeholder:text-stone-300 focus:border-stone-400 focus:outline-none"
-        />
-        <button
-          disabled={code.length !== 6}
-          className="rounded-2xl bg-ink px-6 text-[15px] font-medium text-white hover:bg-stone-800 disabled:bg-stone-200 disabled:text-stone-500"
-        >
-          Join
-        </button>
-      </form>
-      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
-      <ClassList title="Your classes" path="class" classes={joinedClasses()} />
-    </main>
+    <div className="flex min-h-full flex-col">
+      <Header />
+      <main className="mx-auto grid max-w-[860px] flex-1 items-center gap-x-20 gap-y-10 px-6 py-12 md:grid-cols-[auto_1fr]">
+        <form onSubmit={submit} className="max-md:w-full max-md:max-w-[340px]">
+          <Notebook>
+            <LabelLine label="Subject">{room.name}</LabelLine>
+            <LabelLine label="Name">
+              <LabelInput
+                autoFocus
+                aria-label="Your name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={60}
+                autoComplete="name"
+                placeholder="Your name"
+              />
+            </LabelLine>
+            {error && <p className="text-[13px] text-red-700">{error}</p>}
+            <button
+              disabled={busy || name.trim().length < 2}
+              className="w-full rounded-md bg-ink py-2 text-[14.5px] font-medium text-white hover:bg-black disabled:bg-fill disabled:text-soft"
+            >
+              Open notebook
+            </button>
+          </Notebook>
+        </form>
+        <div>
+          <h1 className="text-[34px] font-medium leading-tight tracking-tight sm:text-[44px]">Put your name on it</h1>
+          <p className="mt-4 max-w-[42ch] text-[17px] leading-relaxed text-soft">
+            Your teacher sees your name with your questions, so they can help you. Classmates don't. Add your roll number if
+            someone has the same name.
+          </p>
+        </div>
+      </main>
+    </div>
   );
 }
 
-/** Student side: join with a code and a name, then pick something to read. */
-export default function ClassPage({ code }) {
-  const [room, setRoom] = useState(null);
-  const [error, setError] = useState("");
-  const [student, setStudent] = useState(() => studentName(code));
+const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
-  useEffect(() => {
-    if (!code) return;
-    api.getClass(code).then(setRoom, (e) => setError(e.message));
-  }, [code]);
+/** Everything inside one class: its contents page, and the reader once a student opens a note. */
+export default function ClassPage({ room, id, onJoined }) {
+  const [renaming, setRenaming] = useState(false);
+  const student = studentName(room.code);
 
-  if (!code || error) return <JoinForm key={error} error={error} initial={code} />;
-  if (!room) return <main className="pt-24 text-center text-[14px] text-stone-500">Opening the class…</main>;
+  if (!student || renaming) {
+    return (
+      <NamePage
+        room={room}
+        onDone={() => {
+          setRenaming(false);
+          onJoined();
+        }}
+      />
+    );
+  }
+  if (id) return <ReaderPage key={id} code={room.code} id={id} room={room} />;
 
-  if (!student) return <NameForm code={code} onDone={setStudent} />;
-
-  const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const lastId = String(openedNotes(room.code)[0]?.id);
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-6 pb-16 pt-14">
-      <h1 className="break-words text-3xl font-semibold tracking-tight text-ink">{room.name}</h1>
-      <p className="mt-3 text-[16px] text-stone-500">Open something to read, then highlight whatever you don't understand.</p>
-      <p className="mt-2 text-[14px] text-stone-500">
-        Joined as {student}.{" "}
-        <button onClick={() => setStudent("")} className="underline underline-offset-4 hover:text-ink">
-          Change name
-        </button>
-      </p>
-      {room.materials.length === 0 ? (
-        <p className="mt-10 text-[15px] text-stone-500">Your teacher hasn't added anything yet. Check back soon.</p>
-      ) : (
-        <ul className="mt-8 divide-y divide-stone-200 border-y border-stone-200">
-          {room.materials.map((m) => (
-            <li key={m.id}>
-              <a href={`#/class/${room.code}/${m.id}`} className="group flex items-center justify-between gap-4 py-4">
-                <span className="min-w-0">
-                  <span className="block truncate text-[16px] text-ink">{m.title}</span>
-                  <span className="text-[13px] text-stone-500">
-                    {m.kind === "pdf" ? "PDF" : "Notes"}, added {day(m.createdAt)}
-                  </span>
-                </span>
-                <span className="shrink-0 text-[14px] text-stone-500 group-hover:text-ink">Read</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </main>
+    <div className="min-h-full">
+      <Header path={<Crumb href="#/">Notebooks</Crumb>} />
+      <main className="mx-auto max-w-[760px] px-6 pb-24 pt-12 sm:pt-16">
+        <h1 className="break-words text-[32px] font-medium leading-tight tracking-tight sm:text-[40px]">{room.name}</h1>
+        <p className="mt-2 text-[15px] text-soft">
+          <span className="font-hand text-[18px] text-ink">{student}</span>
+          <button onClick={() => setRenaming(true)} className="ml-3 underline underline-offset-4 hover:text-ink">
+            Change name
+          </button>
+        </p>
+        {room.materials.length === 0 ? (
+          <p className="mt-12 text-[17px] text-soft">This notebook is still empty. Your teacher hasn't added any notes yet.</p>
+        ) : (
+          <ul className="mt-10 border-t border-line">
+            {room.materials.map((m) => {
+              const mine = savedThreads(`${room.code}/${m.id}`).length;
+              const stopped = String(m.id) === lastId;
+              return (
+                <li key={m.id} className="relative border-b border-line">
+                  {stopped && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -left-1 -top-px h-8 w-3.5 bg-brand"
+                      style={{ clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%)" }}
+                    />
+                  )}
+                  <a
+                    href={`#/class/${room.code}/${m.id}`}
+                    className="flex items-baseline justify-between gap-4 py-4 pl-6 pr-2 hover:bg-fill"
+                  >
+                    <span className="min-w-0 break-words text-[17px] font-medium">{m.title}</span>
+                    <span className="shrink-0 text-[14px] text-soft">
+                      {mine ? `${mine} margin ${mine === 1 ? "note" : "notes"}` : stopped ? "You stopped here" : day(m.createdAt)}
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </main>
+    </div>
   );
 }

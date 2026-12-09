@@ -1,18 +1,31 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
 import { rememberTaught, taughtClasses, teacherKey } from "../storage.js";
-import ClassList from "../components/ClassList.jsx";
+import Header, { Crumb, HeaderLink } from "../components/Header.jsx";
+import Notebook, { LabelInput, LabelLine } from "../components/Notebook.jsx";
 import Insights from "../components/Insights.jsx";
 import Materials from "../components/Materials.jsx";
 
 const REFRESH_MS = 5000;
 
-const Message = ({ children }) => <main className="mx-auto max-w-md px-6 pt-24 text-center text-[15px] text-stone-600">{children}</main>;
+const TABS = [
+  ["stuck", "Where they're stuck"],
+  ["questions", "Questions"],
+  ["students", "Students"],
+  ["notes", "Notes"],
+];
 
-function StartPage() {
+const Message = ({ children }) => (
+  <div className="min-h-full">
+    <Header path={<Crumb href="#/teach">Classes you teach</Crumb>} />
+    <p className="mx-auto max-w-md px-6 pt-[25vh] text-center text-[16px] text-soft">{children}</p>
+  </div>
+);
+
+/** An empty notebook. Writing a subject on its label creates the class. */
+function NewClass({ autoFocus }) {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const mine = Object.entries(taughtClasses()).map(([code, c]) => ({ code, name: c.name }));
 
   async function create(e) {
     e.preventDefault();
@@ -26,36 +39,64 @@ function StartPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-md px-6 pb-16 pt-[12vh]">
-      <h1 className="text-3xl font-semibold tracking-tight text-ink">See where your class is stuck</h1>
-      <p className="mt-3 text-[16px] leading-relaxed text-stone-500">
-        Share your notes with a class code. When students highlight something they don't understand, it shows up here.
-      </p>
-      <form onSubmit={create} className="mt-8 flex gap-2">
-        <input
-          aria-label="Class name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          maxLength={80}
-          placeholder="Python, Section A"
-          className="min-w-0 flex-1 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-[15px] placeholder:text-stone-400 focus:border-stone-400 focus:outline-none"
-        />
+    <form onSubmit={create} className="w-full sm:w-auto">
+      <Notebook blank>
+        <LabelLine label="Subject">
+          <LabelInput
+            autoFocus={autoFocus}
+            aria-label="Class name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={80}
+            placeholder="Class name"
+          />
+        </LabelLine>
+        {error && <p className="text-[13px] text-red-700">{error}</p>}
         <button
           disabled={!name.trim()}
-          className="rounded-2xl bg-ink px-5 text-[15px] font-medium text-white hover:bg-stone-800 disabled:bg-stone-200 disabled:text-stone-500"
+          className="w-full rounded-md bg-ink py-2 text-[14.5px] font-medium text-white hover:bg-black disabled:bg-fill disabled:text-soft"
         >
           Create class
         </button>
-      </form>
-      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
-      <ClassList title="Classes you teach" path="teach" classes={mine} />
-    </main>
+      </Notebook>
+    </form>
+  );
+}
+
+function StartPage() {
+  const classes = Object.entries(taughtClasses());
+  return (
+    <div className="min-h-full">
+      <Header>
+        <HeaderLink href="#/">For students</HeaderLink>
+      </Header>
+      <main className="mx-auto max-w-[1080px] px-6 pb-24 pt-12 sm:pt-16">
+        <h1 className="max-w-[18ch] text-[32px] font-medium leading-tight tracking-tight sm:text-[40px]">
+          {classes.length ? "Classes you teach" : "See where your class is stuck"}
+        </h1>
+        {classes.length === 0 && (
+          <p className="mt-4 max-w-[50ch] text-[17px] leading-relaxed text-soft">
+            Share your notes with a class code. When students don't understand something, you see it on your dashboard.
+          </p>
+        )}
+        <div className="mt-10 flex flex-wrap gap-12">
+          {classes.map(([code, c]) => (
+            <Notebook key={code} href={`#/teach/${code}`}>
+              <LabelLine label="Subject">{c.name}</LabelLine>
+              <LabelLine label="Code">{code}</LabelLine>
+            </Notebook>
+          ))}
+          <NewClass autoFocus={classes.length === 0} />
+        </div>
+      </main>
+    </div>
   );
 }
 
 function Dashboard({ code, secret }) {
   const [room, setRoom] = useState(null);
   const [data, setData] = useState(null);
+  const [tab, setTab] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
 
@@ -83,40 +124,58 @@ function Dashboard({ code, secret }) {
     setTimeout(() => setCopied(""), 1500);
   }
 
-  if (!room) return <Message>{error || "Opening your class…"}</Message>;
-  const link = "text-[13.5px] text-stone-600 underline decoration-stone-300 underline-offset-4 hover:text-ink";
+  if (!room) return <Message>{error || "Opening your class"}</Message>;
+
+  // A new class needs notes first; after that, what matters is where students are stuck.
+  const current = tab || (room.materials.length ? "stuck" : "notes");
+  const link = "underline decoration-stone-300 underline-offset-4 hover:text-ink";
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-6 pb-20 pt-10">
-      <div className="flex flex-wrap items-end justify-between gap-6 border-b border-stone-200 pb-8">
-        <div className="min-w-0">
-          <h1 className="break-words text-3xl font-semibold tracking-tight text-ink">{room.name}</h1>
-          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
-            <button onClick={() => copy("student", `/class/${code}`)} className={link}>
-              {copied === "student" ? "Copied" : "Copy student link"}
-            </button>
+    <div className="min-h-full">
+      <Header path={<Crumb href="#/teach">Classes you teach</Crumb>} />
+      <main className="mx-auto max-w-[760px] px-6 pb-24 pt-10 sm:pt-14">
+        <h1 className="break-words text-[28px] font-medium leading-tight tracking-tight sm:text-[40px]">{room.name}</h1>
+        <p className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[14.5px] text-soft">
+          <span>
+            Class code{" "}
+            <strong className="ml-1 select-all font-mono text-[20px] font-semibold tracking-wider text-ink">{code}</strong>
+          </span>
+          <button onClick={() => copy("student", `/class/${code}`)} className={link}>
+            {copied === "student" ? "Copied" : "Copy student link"}
+          </button>
+          <button
+            onClick={() => copy("teacher", `/teach/${code}/${secret}`)}
+            title="Opens this dashboard on another device. Keep it private."
+            className={link}
+          >
+            {copied === "teacher" ? "Copied. Keep it private" : "Copy my private link"}
+          </button>
+        </p>
+
+        <div role="tablist" className="mt-8 flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line text-[15px]">
+          {TABS.map(([key, label]) => (
             <button
-              onClick={() => copy("teacher", `/teach/${code}/${secret}`)}
-              title="Opens this dashboard on another device. Keep it private."
-              className={link}
+              key={key}
+              role="tab"
+              aria-selected={current === key}
+              onClick={() => setTab(key)}
+              className={`shrink-0 border-b-2 pb-3 ${current === key ? "border-ink font-medium" : "border-transparent text-soft hover:text-ink"}`}
             >
-              {copied === "teacher" ? "Copied. Keep it private" : "Copy my private teacher link"}
+              {label}
+              {key === "students" && data.roster.length > 0 && <span className="ml-1.5 text-soft">{data.roster.length}</span>}
             </button>
-          </div>
+          ))}
         </div>
-        <div>
-          <p className="text-[13px] text-stone-500">Class code</p>
-          <p className="font-mono text-4xl font-semibold tracking-[0.12em] text-ink">
-            <span className="marker">{code}</span>
-          </p>
+        {error && <p className="pt-4 text-[14.5px] text-red-700">{error}</p>}
+        <div className="pt-8">
+          {current === "notes" ? (
+            <Materials code={code} secret={secret} materials={room.materials} onChange={refresh} />
+          ) : (
+            <Insights code={code} secret={secret} data={data} tab={current} onChange={refresh} />
+          )}
         </div>
-      </div>
-      {error && <p className="mt-4 text-[13.5px] text-red-600">{error}</p>}
-      <div className="mt-10 grid gap-14 lg:grid-cols-[1fr_320px]">
-        <Insights code={code} secret={secret} data={data} onChange={refresh} />
-        <Materials code={code} secret={secret} materials={room.materials} onChange={refresh} />
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }
 

@@ -2,24 +2,35 @@
 
 /*
   ClassLens design tokens
-  - Monochrome base (Apple-style): near-black ink on warm off-white.
-  - ONE brand color: Highlighter Amber. Highlighting is the core action of the app,
-    so the brand color is literally the color of a highlighter.
+  ClassLens is a notebook. Printed text is the teacher's, handwriting is the student's, and answers sit in the margin.
+  Black, white and grey. Amber is the only color: the highlighter, the margin line and the ribbon.
 */
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  --font-sans: "Geist Variable", "Segoe UI", system-ui, sans-serif;
+  --font-hand: "Kalam", "Segoe Print", "Nirmala UI", cursive;
+  --font-mono: "SF Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
 
-  --color-brand: #ffc23d; /* Highlighter Amber: fills, highlights, focus */
-  --color-brand-soft: #fff5d9; /* tinted backgrounds */
+  --color-brand: #ffc23d;
+  --color-brand-soft: #fff3d1;
   --color-brand-ink: #8a5a00; /* amber text on white (passes WCAG AA) */
 
-  --color-ink: #111111;
-  --color-canvas: #fafaf9;
+  --color-ink: #1c1c1b;
+  --color-soft: #5f5f5b; /* secondary text */
+  --color-line: #e6e6e3;
+  --color-fill: #f1f1ee; /* hover, selected */
+  --color-cover: #e4e3de; /* notebook covers */
 }
 
 body {
-  @apply bg-canvas text-ink antialiased;
+  @apply bg-white text-ink antialiased;
+}
+
+/* Keyboard users always see where they are */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
 }
 
 /* Selecting text in the code view looks like a highlighter */
@@ -30,8 +41,20 @@ body {
 
 /* In a PDF the real text is drawn on a canvas underneath, so the selectable copy stays invisible */
 .code-view .textLayer ::selection {
-  background: rgb(255 194 61 / 0.5);
+  background: rgb(255 194 61 / 0.7);
   color: transparent;
+}
+
+/* Highlights that have a margin note. Painted by the browser, so the text itself is never changed. */
+::highlight(note) {
+  background-color: rgb(255 194 61 / 0.42);
+}
+::highlight(note-open) {
+  background-color: rgb(255 194 61 / 0.8);
+}
+/* Like real highlighter ink: the printed text stays fully black underneath */
+.code-view .textLayer {
+  mix-blend-mode: multiply;
 }
 
 /* Wordmark: "Lens" sits on a highlighter stroke */
@@ -54,25 +77,19 @@ body {
   animation: pop-in 0.16s ease-out;
 }
 
-@keyframes word-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.35em);
-    filter: blur(4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-    filter: none;
+/* The answer is on its way */
+@keyframes thinking {
+  50% {
+    opacity: 0.25;
   }
 }
-.animate-word-in {
-  animation: word-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+.animate-thinking {
+  animation: thinking 1.2s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-pop-in,
-  .animate-word-in {
+  .animate-thinking {
     animation: none;
   }
 }

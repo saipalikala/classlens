@@ -6,9 +6,8 @@ Students often can't keep up when a teacher shows code on a projector: they miss
 they don't understand something, asking about it (to a person or a chatbot) interrupts the flow. ClassLens fixes both:
 
 1. **Capture:** snap a photo of the screen; a vision model turns it into editable code.
-2. **Understand:** highlight any word or line and get an explanation in a **side thread**. The main view stays
-   clean, and every question has its own small conversation.
-
+2. **Understand:** highlight any word or line and the explanation appears **in the margin, next to that line**. The
+   highlight stays on the page, so the notes slowly become the student's own.
 3. **Read:** teachers share notes with a class code; students read them in the app and highlight anything unclear.
 4. **See the gaps:** everything students ask shows up on the teacher's dashboard, with their name.
 
@@ -17,8 +16,9 @@ they don't understand something, asking about it (to a person or a chatbot) inte
 ## Features
 
 - 📸 Photo → code using a vision model (camera on phones, drag-drop, or Ctrl+V a screenshot)
-- ✨ Highlight → popup → **Explain** (quick) or **Go deeper**
-- 🧵 Side threads with follow-up questions, separate from the main view
+- ✨ Highlight → **Explain** or **Ask a question**, or click anywhere in the margin to write one
+- 📓 **A notebook, not a chat:** answers sit beside the line they explain, highlights are saved, the student's questions look handwritten, each class is a labelled notebook, and a ribbon marks where you stopped
+- 🗣️ Replies in the language the student writes in, including Telugu-English and Hindi-English
 - 📚 **Class material:** PDF (shown with its original layout), Word, text or pasted notes, read in the browser
 - 🧠 **Study guide:** summary, main concepts, must-know points and practice questions, made once per material and shared by the class
 - 🧑‍🏫 **Teacher dashboard:** where students get stuck, what kind of questions they ask (why, how, example, comparison…), and what they typed
@@ -30,7 +30,7 @@ they don't understand something, asking about it (to a person or a chatbot) inte
   - If the stronger model is busy or its free limit is used up, the quick model answers instead
   - Only the highlight and a little text around it are sent, not the whole document
   - In-memory cache: repeated questions (many students highlight the same thing) cost nothing
-  - Live counter: requests, estimated cost at list price, and % saved compared to sending everything to one large model
+  - `/api/stats` reports requests, estimated cost at list price, and % saved compared to one large model
 - 🧪 **Demo mode:** runs without an API key using realistic mock answers
 
 ## Tech stack
@@ -142,7 +142,9 @@ server/src/
   pricing.js   prices, cost/savings stats
   mock.js      demo mode answers
 client/src/
-  pages/       ScanPage, ClassPage (join), ReaderPage (read + highlight), TeachPage (dashboard)
-  components/  HighlightPopup and Workspace are shared by code and class material
-  hooks/       useThreads (side conversations), useHash (tiny router)
+  pages/       HomePage (classes), ClassPage (notes list), ReaderPage, ScanPage, TeachPage
+  anchors.js   remembers where a highlight is, so it survives reloads and other screen sizes
+  components/  AnnotatedPage (page + margin), MarginNote, HighlightPopup, Notebook, StudyGuide, Insights…
+  hooks/       useThreads (margin notes), useHash (tiny router)
+  index.css    design tokens: colors, font, corner radius
 ```
