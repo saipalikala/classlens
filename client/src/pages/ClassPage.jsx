@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api.js";
+import { useAuth } from "../auth.jsx";
 import Header, { Crumb } from "../components/Header.jsx";
 import Notebook, { LabelInput, LabelLine } from "../components/Notebook.jsx";
 import { joinedClasses, openedNotes, rememberJoined, savedThreads, studentId, studentName } from "../storage.js";
@@ -7,8 +8,9 @@ import ReaderPage from "./ReaderPage.jsx";
 
 /** Joining a class = writing your name on the notebook. */
 function NamePage({ room, onDone }) {
-  // Already typed it for another class? Then suggest the same name.
-  const [name, setName] = useState(studentName(room.code) ?? joinedClasses()[0]?.student ?? "");
+  // Suggest a name we already know: this class, the Google account, or another class.
+  const { user } = useAuth();
+  const [name, setName] = useState(studentName(room.code) ?? user?.name ?? joinedClasses()[0]?.student ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 

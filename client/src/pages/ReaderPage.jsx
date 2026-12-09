@@ -72,7 +72,17 @@ export default function ReaderPage({ code, id, room, preview }) {
             aria-pressed={view === key}
             className={`whitespace-nowrap px-1.5 py-1.5 sm:px-2.5 ${view === key ? "font-medium" : "text-soft hover:text-ink"}`}
           >
-            <span className={view === key ? "marker" : ""}>{label}</span>
+            <span className={view === key ? "marker" : ""}>
+              {key === "guide" ? (
+                <>
+                  <span className="max-sm:hidden">Study </span>
+                  <span className="sm:hidden">Guide</span>
+                  <span className="max-sm:hidden">guide</span>
+                </>
+              ) : (
+                label
+              )}
+            </span>
           </button>
         ))}
       </Header>

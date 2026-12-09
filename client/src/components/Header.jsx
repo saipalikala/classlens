@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import Account from "./Account.jsx";
 
 export const DemoContext = createContext(false);
 
@@ -69,7 +70,10 @@ export default function Header({ path, children }) {
         {demo && <span className="hidden shrink-0 text-[13px] text-soft sm:inline">demo</span>}
         {path}
       </div>
-      <div className="flex shrink-0 items-center gap-1">{children}</div>
+      <div className="flex shrink-0 items-center gap-1">
+        {children}
+        <Account />
+      </div>
     </header>
   );
 }

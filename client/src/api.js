@@ -3,7 +3,8 @@
 const BASE = import.meta.env.VITE_API_URL || "";
 
 async function request(path, options) {
-  const res = await fetch(`${BASE}${path}`, options).catch(() => {
+  // "include" sends the session cookie even when the API is on another domain (VITE_API_URL).
+  const res = await fetch(`${BASE}${path}`, { credentials: "include", ...options }).catch(() => {
     throw new Error("Can't reach the server. Check your connection and try again.");
   });
   if (res.status === 204) return null;
@@ -21,6 +22,11 @@ const asTeacher = (key) => ({ "x-teacher-key": key ?? "" });
 const classPath = (code) => `/api/classes/${encodeURIComponent(code)}`;
 
 export const api = {
+  // Signing in (see auth.jsx for what the server returns)
+  me: () => request("/api/auth/me"),
+  signInWithGoogle: (credential) => request("/api/auth/google", json({ credential })),
+  signOut: () => request("/api/auth/logout", { method: "POST" }),
+
   health: () => request("/api/health"),
   stats: () => request("/api/stats"),
   sample: () => request("/api/sample"),

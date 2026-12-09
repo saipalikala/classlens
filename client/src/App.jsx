@@ -1,12 +1,14 @@
 import { useEffect, useReducer, useState } from "react";
 import { api } from "./api.js";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
+import { AuthProvider } from "./auth.jsx";
 import { DemoContext } from "./components/Header.jsx";
 import { useHash } from "./hooks/useHash.js";
 import ClassPage from "./pages/ClassPage.jsx";
 import HomePage from "./pages/HomePage.jsx";
 import ReaderPage from "./pages/ReaderPage.jsx";
 import ScanPage from "./pages/ScanPage.jsx";
+import SignInPage from "./pages/SignInPage.jsx";
 import TeachPage from "./pages/TeachPage.jsx";
 import { forgetClass, studentName, teacherKey } from "./storage.js";
 
@@ -54,7 +56,7 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  const title = room?.name ?? { scan: "Scan code", teach: "Teach" }[page];
+  const title = room?.name ?? { scan: "Scan code", teach: "Teach", signin: "Sign in" }[page];
   useEffect(() => {
     document.title = title ? `${title} | ClassLens` : "ClassLens";
   }, [title]);
@@ -63,6 +65,7 @@ export default function App() {
   let content = <HomePage />;
   if (preview) content = <ReaderPage key={`${code}/${id}`} code={code} id={id} preview />;
   else if (page === "teach") content = <TeachPage key={code} code={code} linkKey={id} />;
+  else if (page === "signin") content = <SignInPage />;
   else if (page === "scan") content = <ScanPage showCode={rawCode === "code"} />;
   else if (page === "class" && error) content = <HomePage error={error} code={code} />;
   else if (page === "class" && room) content = <ClassPage key={code} room={room} id={id} onJoined={refresh} />;
@@ -70,10 +73,12 @@ export default function App() {
     content = <p className="animate-thinking pt-[35vh] text-center text-soft">Opening your notebook</p>;
 
   return (
-    <DemoContext.Provider value={demo}>
-      <div className="h-dvh overflow-y-auto">
-        <ErrorBoundary key={`${page}/${code}`}>{content}</ErrorBoundary>
-      </div>
-    </DemoContext.Provider>
+    <AuthProvider>
+      <DemoContext.Provider value={demo}>
+        <div className="h-dvh overflow-y-auto">
+          <ErrorBoundary key={`${page}/${code}`}>{content}</ErrorBoundary>
+        </div>
+      </DemoContext.Provider>
+    </AuthProvider>
   );
 }
