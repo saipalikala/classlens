@@ -130,7 +130,7 @@ export function planNextClass(classCode, rows) {
       student: numbers.get(r.student),
       material: r.material,
       type: r.kind,
-      highlighted: r.selection.slice(0, 200),
+      highlighted: r.selection?.slice(0, 200),
       question: r.question ?? undefined,
     };
   });

@@ -67,10 +67,11 @@ app.post("/api/explain", askLimit, async (req, res, next) => {
       : [];
     const ask = {
       selection: selection.trim(),
-      context: String(context).slice(0, 1500),
+      context: String(context).slice(0, 3000),
       mode: mode === "deep" ? "deep" : "quick",
       question: typeof question === "string" && question.trim() ? question.trim().slice(0, 500) : undefined,
     };
+    ask.general = req.body.general === true && Boolean(ask.question);
 
     // Asked from class material: the teacher should see it, even if the AI call fails afterwards.
     let material, classCode;

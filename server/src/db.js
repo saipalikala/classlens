@@ -47,7 +47,7 @@ db.exec(`
     student_id  TEXT NOT NULL,
     kind        TEXT NOT NULL CHECK (kind IN ('highlight', 'deeper', 'question')),
     selection   TEXT NOT NULL,
-    topic       TEXT NOT NULL,              -- selection in lower case, used for grouping
+    topic       TEXT NOT NULL,              -- selection in lower case, for grouping; '' = nothing was highlighted
     question    TEXT,                       -- typed follow-up, only for kind = 'question'
     place       TEXT,                       -- e.g. "Page 3"
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))

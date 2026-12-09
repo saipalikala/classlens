@@ -201,13 +201,13 @@ classes.get("/:code/insights", teacherOnly, (req, res) => {
               COUNT(DISTINCT CASE WHEN q.kind != 'highlight' THEN q.student_id END) AS stuck,
               json_group_array(DISTINCT s.name) AS names
        FROM questions q ${WITH_NAME} WHERE m.class_code = ?
-       GROUP BY m.id, q.topic ORDER BY students DESC, stuck DESC, MAX(q.id) DESC LIMIT 12`,
+       AND q.topic NOT IN ('', lower(m.title)) GROUP BY m.id, q.topic ORDER BY students DESC, stuck DESC, MAX(q.id) DESC LIMIT 12`,
     )
     .all(code)
     .map((t) => ({ ...t, names: JSON.parse(t.names).filter(Boolean) }));
   const recent = db
     .prepare(
-      `SELECT q.id, q.question, q.selection, q.place, q.type, s.name AS student, m.title AS material, q.created_at AS createdAt
+      `SELECT q.id, q.question, CASE WHEN q.topic = '' THEN NULL ELSE q.selection END AS selection, q.place, q.type, s.name AS student, m.title AS material, q.created_at AS createdAt
        FROM questions q ${WITH_NAME}
        WHERE m.class_code = ? AND q.kind = 'question' ORDER BY q.id DESC LIMIT 100`,
     )
@@ -221,7 +221,7 @@ classes.get("/:code/insights", teacherOnly, (req, res) => {
     .all(code);
   const roster = db
     .prepare(
-      `SELECT s.id, s.name, COUNT(q.id) AS asked, COUNT(DISTINCT CASE WHEN q.kind != 'highlight' THEN q.topic END) AS stuck
+      `SELECT s.id, s.name, COUNT(q.id) AS asked, COUNT(DISTINCT CASE WHEN q.kind != 'highlight' AND q.topic != '' THEN q.topic END) AS stuck
        FROM students s LEFT JOIN questions q ON q.student_id = s.student_id AND q.created_at >= s.joined_at
             AND q.material_id IN (SELECT id FROM materials WHERE class_code = s.class_code)
        WHERE s.class_code = ? GROUP BY s.id ORDER BY stuck DESC, asked DESC, s.name COLLATE NOCASE`,
@@ -245,7 +245,7 @@ classes.get("/:code/students/:id", teacherOnly, (req, res) => {
   res.json(
     db
       .prepare(
-        `SELECT q.id, q.kind, q.selection, q.question, q.place, m.title AS material
+        `SELECT q.id, q.kind, CASE WHEN q.topic = '' THEN NULL ELSE q.selection END AS selection, q.question, q.place, m.title AS material
          FROM questions q JOIN materials m ON m.id = q.material_id
          WHERE m.class_code = ? AND q.student_id = ? AND q.created_at >= ? ORDER BY q.id DESC LIMIT 100`,
       )
@@ -284,7 +284,7 @@ async function sortNewQuestions(code) {
 classes.post("/:code/plan", teacherOnly, async (req, res) => {
   const rows = db
     .prepare(
-      `SELECT q.student_id AS student, q.kind, q.selection, q.question, m.title AS material
+      `SELECT q.student_id AS student, q.kind, CASE WHEN q.topic = '' THEN NULL ELSE q.selection END AS selection, q.question, m.title AS material
        FROM questions q JOIN materials m ON m.id = q.material_id WHERE m.class_code = ? ORDER BY q.id DESC LIMIT 150`,
     )
     .all(req.class.code);
@@ -302,12 +302,12 @@ export function requireTeacherOf(code, req) {
 }
 
 /** Save what a student asked so it shows up on the teacher's dashboard. */
-export function saveQuestion({ classCode, materialId, studentId, mode, selection, question, place }) {
+export function saveQuestion({ classCode, materialId, studentId, mode, selection, question, general, place }) {
   const joined = db.prepare("SELECT 1 FROM students WHERE class_code = ? AND student_id = ?").get(classCode, studentId);
   if (!joined) throw fail(403, "Enter your name on the class page first.");
   const kind = question ? "question" : mode === "deep" ? "deeper" : "highlight";
   const type = { highlight: "meaning", deeper: "depth", question: null }[kind]; // typed questions are sorted by AI later
-  const topic = selection.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "") || selection;
+  const topic = general ? "" : selection.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "") || selection;
   db.prepare(
     "INSERT INTO questions (material_id, student_id, kind, type, selection, topic, question, place) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
   ).run(materialId, studentId, kind, type, selection, topic, question ?? null, place);
