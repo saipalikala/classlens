@@ -4,6 +4,7 @@ import AnnotatedPage from "../components/AnnotatedPage.jsx";
 import Header, { Crumb, NoteMenu } from "../components/Header.jsx";
 import StudyGuide from "../components/StudyGuide.jsx";
 import { useThreads } from "../hooks/useThreads.js";
+import { useAuth } from "../auth.jsx";
 import { describeText, readScreen } from "../reading.js";
 import { rememberOpened, studentId, teacherKey } from "../storage.js";
 
@@ -24,11 +25,13 @@ export default function ReaderPage({ code, id, room, preview }) {
   const [view, setView] = useState("notes");
   // Opened from the dashboard = teacher's preview, not counted. Opened as a student = counted,
   // even in the teacher's own browser.
-  const secret = preview ? teacherKey(code) : undefined;
-  const isTeacher = Boolean(secret);
+  const { user } = useAuth();
+  const isTeacher = Boolean(preview);
+  const secret = isTeacher ? teacherKey(code) : undefined; // missing on other devices: then the session proves it
   const threads = useThreads({
     secret,
     saveAs: isTeacher ? undefined : `${code}/${id}`,
+    account: user && !isTeacher ? { code, id } : undefined, // signed in: the account keeps the notes
     extra: { classCode: code, materialId: id, ...(!isTeacher && { studentId: studentId() }) },
   });
 
@@ -115,6 +118,7 @@ export default function ReaderPage({ code, id, room, preview }) {
                   code={code}
                   id={id}
                   secret={secret}
+                  teacher={isTeacher}
                   guide={material.guide}
                   onGuide={(guide) => setMaterial((m) => ({ ...m, guide }))}
                 />

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
+import { rememberPlace, useAuth } from "../auth.jsx";
 import { rememberTaught, taughtClasses, teacherKey } from "../storage.js";
 import Header, { Crumb, HeaderLink } from "../components/Header.jsx";
 import Notebook, { LabelInput, LabelLine } from "../components/Notebook.jsx";
+import SignInNote from "../components/SignInNote.jsx";
 import Insights from "../components/Insights.jsx";
 import Materials from "../components/Materials.jsx";
 
@@ -74,6 +76,7 @@ function StartPage() {
         <h1 className="max-w-[18ch] text-[32px] font-medium leading-tight tracking-tight sm:text-[40px]">
           {classes.length ? "Classes you teach" : "See where your class is stuck"}
         </h1>
+        <SignInNote>Sign in to open your classes on any device, without a private link.</SignInNote>
         {classes.length === 0 && (
           <p className="mt-4 max-w-[50ch] text-[17px] leading-relaxed text-soft">
             Share your notes with a class code. When students don't understand something, you see it on your dashboard.
@@ -143,13 +146,15 @@ function Dashboard({ code, secret }) {
           <button onClick={() => copy("student", `/class/${code}`)} className={link}>
             {copied === "student" ? "Copied" : "Copy student link"}
           </button>
-          <button
-            onClick={() => copy("teacher", `/teach/${code}/${secret}`)}
-            title="Opens this dashboard on another device. Keep it private."
-            className={link}
-          >
-            {copied === "teacher" ? "Copied. Keep it private" : "Copy my private link"}
-          </button>
+          {secret && (
+            <button
+              onClick={() => copy("teacher", `/teach/${code}/${secret}`)}
+              title="Opens this dashboard on another device. Keep it private."
+              className={link}
+            >
+              {copied === "teacher" ? "Copied. Keep it private" : "Copy my private link"}
+            </button>
+          )}
         </p>
 
         <div role="tablist" className="mt-8 flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line text-[15px]">
@@ -182,6 +187,7 @@ function Dashboard({ code, secret }) {
 /** Teacher side: create a class, share material, see where students get stuck. */
 export default function TeachPage({ code, linkKey }) {
   const [error, setError] = useState("");
+  const { user } = useAuth();
 
   // Opened from the private teacher link: check the key, save it, and take it out of the address bar.
   useEffect(() => {
@@ -198,6 +204,17 @@ export default function TeachPage({ code, linkKey }) {
   if (!code) return <StartPage />;
   if (linkKey) return <Message>{error || "Opening your class…"}</Message>;
   const secret = teacherKey(code);
-  if (!secret) return <Message>This browser can't manage class {code}. Open your private teacher link here.</Message>;
+  // Without the key on this browser, a signed-in owner is still recognised by the server.
+  if (!secret && !user) {
+    return (
+      <Message>
+        This browser can't manage class {code}.{" "}
+        <a href="#/signin" onClick={rememberPlace} className="underline underline-offset-4 hover:text-ink">
+          Sign in
+        </a>{" "}
+        or open your private teacher link here.
+      </Message>
+    );
+  }
   return <Dashboard code={code} secret={secret} />;
 }

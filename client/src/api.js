@@ -18,7 +18,8 @@ const json = (body, headers) => ({
   headers: { "Content-Type": "application/json", ...headers },
   body: JSON.stringify(body),
 });
-const asTeacher = (key) => ({ "x-teacher-key": key ?? "" });
+// Only when this browser has the key. A signed-in owner is recognised from the session instead.
+const asTeacher = (key) => (key ? { "x-teacher-key": key } : {});
 const classPath = (code) => `/api/classes/${encodeURIComponent(code)}`;
 
 export const api = {
@@ -26,6 +27,15 @@ export const api = {
   me: () => request("/api/auth/me"),
   signInWithGoogle: (credential) => request("/api/auth/google", json({ credential })),
   signOut: () => request("/api/auth/logout", { method: "POST" }),
+  myClasses: () => request("/api/me/classes"),
+  claim: (body) => request("/api/me/claim", json(body)),
+
+  // Margin notes, saved to the account
+  getNotes: (code, id) => request(`${classPath(code)}/materials/${encodeURIComponent(id)}/notes`),
+  saveNote: (code, id, note) =>
+    request(`${classPath(code)}/materials/${encodeURIComponent(id)}/notes/${note.id}`, { ...json(note), method: "PUT" }),
+  deleteNote: (code, id, noteId) =>
+    request(`${classPath(code)}/materials/${encodeURIComponent(id)}/notes/${noteId}`, { method: "DELETE" }),
 
   health: () => request("/api/health"),
   stats: () => request("/api/stats"),
@@ -45,8 +55,8 @@ export const api = {
   materialFileUrl: (code, id) => `${BASE}${classPath(code)}/materials/${encodeURIComponent(id)}/file`,
 
   // With a teacher key, an existing guide is replaced by a new one.
-  makeGuide: (code, id, key) =>
-    request(`${classPath(code)}/materials/${encodeURIComponent(id)}/guide`, json({ again: Boolean(key) }, asTeacher(key))),
+  makeGuide: (code, id, again, key) =>
+    request(`${classPath(code)}/materials/${encodeURIComponent(id)}/guide`, json({ again }, asTeacher(key))),
 
   // Classes: teacher only
   addFile: (code, key, file) => {

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "../api.js";
 import Header, { HeaderLink } from "../components/Header.jsx";
 import Notebook, { LabelInput, LabelLine } from "../components/Notebook.jsx";
+import SignInNote from "../components/SignInNote.jsx";
 import { joinedClasses, openedNotes } from "../storage.js";
 
 /** An empty notebook. Writing the class code on its label joins the class. */
@@ -90,6 +91,7 @@ export default function HomePage({ error, code }) {
       {nav}
       <main className="mx-auto w-full max-w-[1080px] px-6 pb-24 pt-12 sm:pt-16">
         <h1 className="text-[32px] font-medium tracking-tight sm:text-[40px]">Your notebooks</h1>
+        <SignInNote>Sign in to keep your notebooks and margin notes on every device.</SignInNote>
         <div className="mt-10 flex flex-wrap gap-x-12 gap-y-12">
           {classes.map((c) => {
             const last = openedNotes(c.code)[0];

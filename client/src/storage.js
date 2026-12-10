@@ -1,4 +1,4 @@
-// What this browser remembers. Replaced by real accounts when login is added.
+// What this browser remembers. When signed in, the account is the real copy and this is a fast local copy.
 const read = (key, fallback) => {
   try {
     return JSON.parse(localStorage.getItem(key)) ?? fallback;
@@ -41,6 +41,15 @@ export function saveThreads(key, threads) {
   } catch {
     // Storage is full or blocked: the page still works, it just won't remember.
   }
+}
+
+/** Which account this browser's older data was handed to (see auth.jsx). */
+export const claimedBy = () => read("classlens:claimed-by", null);
+export const markClaimed = (userId) => write("classlens:claimed-by", userId);
+
+/** After signing out: forget everything, so the next person on this computer starts clean. */
+export function clearThisDevice() {
+  for (const key of Object.keys(localStorage)) if (key.startsWith("classlens:")) localStorage.removeItem(key);
 }
 
 /** The last scanned code, so visiting another page doesn't lose it. */

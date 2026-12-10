@@ -5,7 +5,7 @@ const PLACE = "Study guide";
 const heading = "mt-12 text-[20px] font-medium tracking-tight text-ink";
 
 /** Summary, main concepts, must-know points and practice questions for one material. */
-export default function StudyGuide({ code, id, secret, guide, onGuide }) {
+export default function StudyGuide({ code, id, secret, teacher, guide, onGuide }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -13,7 +13,7 @@ export default function StudyGuide({ code, id, secret, guide, onGuide }) {
     setLoading(true);
     setError("");
     try {
-      onGuide(await api.makeGuide(code, id, again ? secret : undefined));
+      onGuide(await api.makeGuide(code, id, again, secret));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -104,7 +104,7 @@ export default function StudyGuide({ code, id, secret, guide, onGuide }) {
 
       <p className="mt-10 text-[14px] text-soft">
         Written by AI from this material. If something differs from the notes, trust the notes.
-        {secret && (
+        {teacher && (
           <button onClick={() => create(true)} disabled={loading} className="ml-2 underline underline-offset-4 hover:text-ink">
             {loading ? "Writing a new one…" : "Replace it with a new one"}
           </button>

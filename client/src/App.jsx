@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useState } from "react";
 import { api } from "./api.js";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
-import { AuthProvider } from "./auth.jsx";
+import { AuthProvider, useAuth } from "./auth.jsx";
 import { DemoContext } from "./components/Header.jsx";
 import { useHash } from "./hooks/useHash.js";
 import ClassPage from "./pages/ClassPage.jsx";
@@ -10,7 +10,7 @@ import ReaderPage from "./pages/ReaderPage.jsx";
 import ScanPage from "./pages/ScanPage.jsx";
 import SignInPage from "./pages/SignInPage.jsx";
 import TeachPage from "./pages/TeachPage.jsx";
-import { forgetClass, studentName, teacherKey } from "./storage.js";
+import { forgetClass, studentName } from "./storage.js";
 
 // "Unit 2" comes before "Unit 10", whatever order the teacher uploaded them in.
 const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
@@ -40,10 +40,21 @@ function useRoom(code, id) {
   return state.code === code ? state : {};
 }
 
+/** Draws the pages again once the account's classes have arrived. */
+function Synced({ children }) {
+  const { synced } = useAuth();
+  return (
+    <div key={synced} className="contents">
+      {children}
+    </div>
+  );
+}
+
 export default function App() {
   const [page, rawCode, id, mode] = useHash();
   const code = page === "class" || page === "teach" ? rawCode?.toUpperCase() : undefined;
-  const preview = page === "class" && mode === "preview" && Boolean(teacherKey(code));
+  // The server decides whether this really is the teacher (key or signed-in owner).
+  const preview = page === "class" && mode === "preview";
   const { room, error } = useRoom(page === "class" && !preview ? code : undefined, id);
 
   const [, refresh] = useReducer((n) => n + 1, 0); // after joining or renaming, which is kept in storage
@@ -76,7 +87,9 @@ export default function App() {
     <AuthProvider>
       <DemoContext.Provider value={demo}>
         <div className="h-dvh overflow-y-auto">
-          <ErrorBoundary key={`${page}/${code}`}>{content}</ErrorBoundary>
+          <ErrorBoundary key={`${page}/${code}`}>
+            <Synced>{content}</Synced>
+          </ErrorBoundary>
         </div>
       </DemoContext.Provider>
     </AuthProvider>
