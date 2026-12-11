@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 import { explain, capture } from "./ai.js";
 import { MODELS, PROVIDER_NAME, USE_MOCK } from "./providers/index.js";
 import { stats } from "./pricing.js";
-import { classes, findMaterial, requireTeacherOf, saveQuestion } from "./classes.js";
+import { classes, findMaterial, isTeacherOf, ownRecord, saveQuestion } from "./classes.js";
+import { auth, me, session } from "./auth.js";
 import { askLimit, perVisitor } from "./limits.js";
 import { SAMPLE_CODE } from "./mock.js";
 
@@ -21,6 +22,7 @@ app.set("trust proxy", Number(process.env.TRUST_PROXY) || false);
 // Only needed when the frontend runs on another domain. Otherwise other websites can't call this API.
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || false }));
 app.use(express.json({ limit: "2mb" })); // pasted class notes can be long
+app.use(session); // sets req.user when signed in
 
 const ALLOWED_IMAGES = ["image/jpeg", "image/png", "image/webp"];
 const upload = multer({
@@ -38,6 +40,8 @@ app.get("/api/stats", (_req, res) => {
   res.json({ ...stats, savedPct });
 });
 
+app.use("/api/auth", auth);
+app.use("/api/me", me);
 app.use("/api/classes", classes);
 
 app.post("/api/capture", perVisitor, upload.single("image"), async (req, res, next) => {
@@ -80,16 +84,20 @@ app.post("/api/explain", askLimit, async (req, res, next) => {
       material = findMaterial(classCode, req.body.materialId);
       ask.selection = ask.selection.replace(/\s+/g, " "); // PDF text breaks in the middle of sentences
       // A teacher previewing their own notes sends no studentId, so they don't skew the dashboard.
-      if (req.body.studentId) {
+      // A signed-in student is recognised from the session, on whichever device they use.
+      const own = ownRecord(classCode, req);
+      const preview = !req.body.studentId && isTeacherOf(classCode, req);
+      const studentId = preview ? null : (own?.student_id ?? (req.body.studentId && String(req.body.studentId).slice(0, 64)));
+      if (studentId) {
         saveQuestion({
           ...ask,
           classCode,
           materialId: material.id,
-          studentId: String(req.body.studentId).slice(0, 64),
+          studentId,
           place: String(req.body.place ?? "").slice(0, 40) || null,
         });
-      } else {
-        requireTeacherOf(classCode, req); // otherwise leaving out the studentId would be a way around joining
+      } else if (!preview) {
+        throw Object.assign(new Error("Join the class with your name first."), { status: 403 }); // no way around joining
       }
     }
 

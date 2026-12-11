@@ -53,14 +53,43 @@ db.exec(`
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
   );
 
+  -- People who signed in with Google. Only what Google shares: never a password.
+  CREATE TABLE IF NOT EXISTS users (
+    id         INTEGER PRIMARY KEY,
+    google_id  TEXT NOT NULL UNIQUE,         -- Google's id for the person ("sub"); stays the same if the email changes
+    email      TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    picture    TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+  );
+
+  -- One row per signed-in browser. id is a hash of the cookie, so a stolen copy of this database
+  -- can't be used to sign in as anyone.
+  CREATE TABLE IF NOT EXISTS sessions (
+    id         TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    expires_at TEXT NOT NULL
+  );
+
+  -- Margin notes saved to the account, so they appear on every device. The note itself is JSON.
+  CREATE TABLE IF NOT EXISTS notes (
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    material_id INTEGER NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
+    note_id     TEXT NOT NULL,
+    data        TEXT NOT NULL,
+    PRIMARY KEY (user_id, material_id, note_id)
+  );
+
   CREATE INDEX IF NOT EXISTS idx_materials_class ON materials(class_code);
+  CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
   CREATE INDEX IF NOT EXISTS idx_questions_material ON questions(material_id);
 `);
 
 // Columns added after the first version. Existing databases get them without losing data.
-function addColumn(table, column) {
+function addColumn(table, column, type = "TEXT") {
   const exists = db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?").get(table, column);
-  if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+  if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   return !exists;
 }
 
@@ -70,3 +99,11 @@ addColumn("classes", "plan_at");
 if (addColumn("questions", "type")) {
   db.exec("UPDATE questions SET type = CASE kind WHEN 'highlight' THEN 'meaning' WHEN 'deeper' THEN 'depth' END");
 }
+
+// Accounts: who owns a class, and which account a student record belongs to. Empty for people who never signed in.
+addColumn("classes", "owner_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
+addColumn("students", "user_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_classes_owner ON classes(owner_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_students_user ON students(class_code, user_id) WHERE user_id IS NOT NULL;
+`);

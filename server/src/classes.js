@@ -28,8 +28,12 @@ classes.param("code", (req, _res, next, code) => {
   next(req.class ? undefined : fail(404, "No class found with that code."));
 });
 
-// The teacher proves who they are with the secret key they got when creating the class.
-const isTeacher = (req) => timingSafeEqual(hash(req.get("x-teacher-key") || ""), Buffer.from(req.class.teacher_key_hash, "hex"));
+// The teacher proves who they are with the secret key they got when creating the class,
+// or, when signed in, by being the account that owns the class.
+export const keyMatches = (cls, key) =>
+  timingSafeEqual(hash(typeof key === "string" ? key : ""), Buffer.from(cls.teacher_key_hash, "hex"));
+const isTeacher = (req, cls = req.class) =>
+  (req.user !== undefined && cls.owner_id === req.user.id) || keyMatches(cls, req.get("x-teacher-key"));
 const teacherOnly = (req, _res, next) => next(isTeacher(req) ? undefined : fail(403, "Only this class's teacher can do that."));
 
 const upload = multer({
@@ -47,10 +51,11 @@ classes.post("/", newClassLimit, (req, res) => {
   if (!name) throw fail(400, "Give your class a name.");
   const code = newCode();
   const teacherKey = randomBytes(24).toString("base64url");
-  db.prepare("INSERT INTO classes (code, name, teacher_key_hash) VALUES (?, ?, ?)").run(
+  db.prepare("INSERT INTO classes (code, name, teacher_key_hash, owner_id) VALUES (?, ?, ?, ?)").run(
     code,
     name,
     hash(teacherKey).toString("hex"),
+    req.user?.id ?? null, // signed in: the class belongs to the account, on every device
   );
   res.status(201).json({ code, name, teacherKey });
 });
@@ -59,7 +64,9 @@ classes.get("/:code", (req, res) => {
   const materials = db
     .prepare("SELECT id, title, kind, created_at AS createdAt FROM materials WHERE class_code = ? ORDER BY id DESC")
     .all(req.class.code);
-  res.json({ code: req.class.code, name: req.class.name, materials });
+  const mine = ownRecord(req.class.code, req);
+  const role = req.user && req.class.owner_id === req.user.id ? "teacher" : mine ? "student" : null;
+  res.json({ code: req.class.code, name: req.class.name, materials, role, student: mine?.name ?? null });
 });
 
 classes.post("/:code/students", joinLimit, (req, res) => {
@@ -69,12 +76,22 @@ classes.post("/:code/students", joinLimit, (req, res) => {
     .trim()
     .slice(0, 60);
   if (!studentId || name.length < 2) throw fail(400, "Enter your name.");
+  const mine = ownRecord(req.class.code, req);
+  if (mine) {
+    // Signed in and already in this class, maybe from another device: one record per person, just rename it.
+    db.prepare("UPDATE students SET name = ? WHERE id = ?").run(name, mine.id);
+    return res.json({ code: req.class.code, className: req.class.name, name });
+  }
   const { count } = db.prepare("SELECT COUNT(*) AS count FROM students WHERE class_code = ?").get(req.class.code);
   if (count >= MAX_STUDENTS) throw fail(409, "This class is full. Tell your teacher.");
-  db.prepare(
-    `INSERT INTO students (class_code, student_id, name) VALUES (?, ?, ?)
-     ON CONFLICT (class_code, student_id) DO UPDATE SET name = excluded.name`,
-  ).run(req.class.code, studentId, name);
+  const { changes } = db
+    .prepare(
+      `INSERT INTO students (class_code, student_id, name, user_id) VALUES (?, ?, ?, ?)
+       ON CONFLICT (class_code, student_id) DO UPDATE SET name = excluded.name, user_id = excluded.user_id
+       WHERE students.user_id IS NULL OR students.user_id = excluded.user_id`,
+    )
+    .run(req.class.code, studentId, name, req.user?.id ?? null);
+  if (changes === 0) throw fail(409, "This name belongs to a signed-in account. Sign in to change it.");
   res.json({ code: req.class.code, className: req.class.name, name });
 });
 
@@ -128,6 +145,55 @@ classes.post("/:code/materials/:id/guide", async (req, res) => {
     guidesInProgress.set(id, job);
   }
   res.json(await guidesInProgress.get(id));
+});
+
+// ---------- Margin notes, saved to the signed-in person's account ----------
+
+const MAX_NOTES = 200; // per person per material
+const MAX_NOTE_BYTES = 20 * 1024;
+const signedIn = (req, _res, next) => next(req.user ? undefined : fail(401, "Sign in to keep your notes on every device."));
+
+classes.get("/:code/materials/:id/notes", signedIn, (req, res) => {
+  const { id } = findMaterial(req.class.code, req.params.id);
+  const rows = db
+    .prepare("SELECT data FROM notes WHERE user_id = ? AND material_id = ? ORDER BY rowid")
+    .all(req.user.id, id);
+  res.json({ notes: rows.map((r) => JSON.parse(r.data)) });
+});
+
+classes.put("/:code/materials/:id/notes/:noteId", signedIn, (req, res) => {
+  const { id } = findMaterial(req.class.code, req.params.id);
+  const { noteId } = req.params;
+  const note = req.body;
+  if (!/^[\w-]{1,40}$/.test(noteId) || !note || typeof note !== "object" || Array.isArray(note) || String(note.id) !== noteId) {
+    throw fail(400, "That note couldn't be saved.");
+  }
+  const data = JSON.stringify(note);
+  if (Buffer.byteLength(data) > MAX_NOTE_BYTES) throw fail(413, "That note is too long to save.");
+  const exists = db
+    .prepare("SELECT 1 FROM notes WHERE user_id = ? AND material_id = ? AND note_id = ?")
+    .get(req.user.id, id, noteId);
+  if (!exists) {
+    const { count } = db
+      .prepare("SELECT COUNT(*) AS count FROM notes WHERE user_id = ? AND material_id = ?")
+      .get(req.user.id, id);
+    if (count >= MAX_NOTES) throw fail(409, `You can keep up to ${MAX_NOTES} notes on one material. Erase some first.`);
+  }
+  db.prepare(
+    `INSERT INTO notes (user_id, material_id, note_id, data) VALUES (?, ?, ?, ?)
+     ON CONFLICT (user_id, material_id, note_id) DO UPDATE SET data = excluded.data`,
+  ).run(req.user.id, id, noteId, data);
+  res.status(204).end();
+});
+
+classes.delete("/:code/materials/:id/notes/:noteId", signedIn, (req, res) => {
+  const { id } = findMaterial(req.class.code, req.params.id);
+  db.prepare("DELETE FROM notes WHERE user_id = ? AND material_id = ? AND note_id = ?").run(
+    req.user.id,
+    id,
+    req.params.noteId,
+  );
+  res.status(204).end();
 });
 
 // ---------- Teacher only ----------
@@ -296,9 +362,18 @@ classes.post("/:code/plan", teacherOnly, async (req, res) => {
 });
 
 /** For routes outside /api/classes, where the class code is in the body. */
+export function isTeacherOf(code, req) {
+  const found = db.prepare("SELECT * FROM classes WHERE code = ?").get(code);
+  return Boolean(found) && isTeacher(req, found);
+}
 export function requireTeacherOf(code, req) {
-  const found = db.prepare("SELECT teacher_key_hash FROM classes WHERE code = ?").get(code);
-  if (!found || !isTeacher({ class: found, get: (h) => req.get(h) })) throw fail(403, "Join the class with your name first.");
+  if (!isTeacherOf(code, req)) throw fail(403, "Join the class with your name first.");
+}
+
+/** The signed-in person's student record in a class, on any device. */
+export function ownRecord(code, req) {
+  if (!req.user) return undefined;
+  return db.prepare("SELECT * FROM students WHERE class_code = ? AND user_id = ?").get(code, req.user.id);
 }
 
 /** Save what a student asked so it shows up on the teacher's dashboard. */

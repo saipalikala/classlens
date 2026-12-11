@@ -57,6 +57,12 @@ export const uploadLimit = limiter({
   message: "Too many uploads for this class. Please try again in an hour.",
 });
 
+export const signInLimit = limiter({
+  windowMs: 10 * MINUTE,
+  limit: 100, // a whole class signing in on the same Wi-Fi
+  message: "Too many sign-ins from your network. Please try again in a few minutes.",
+});
+
 // Counts only wrong codes and keys, so it stops guessing but not normal use.
 export const guessLimit = limiter({
   windowMs: 10 * MINUTE,

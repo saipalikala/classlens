@@ -1,7 +1,7 @@
 # Accounts: what the server must provide
 
-The frontend for signing in is finished. This is the list of routes it expects from the server, so you can write
-`server/src` against it. Every route keeps working for people who are **not** signed in, exactly as today.
+The routes behind signing in. The server side lives in `server/src/auth.js` (sign-in, sessions, `/api/me`)
+and `server/src/classes.js` (classes, students and notes linked to accounts). Every route keeps working for people who are **not** signed in, exactly as today.
 
 "Signed in" means the request carries a valid session cookie. The server finds the user from the cookie; it never
 trusts a user id sent by the browser.
