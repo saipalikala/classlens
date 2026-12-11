@@ -106,16 +106,28 @@ highlight ──► is it a follow-up, "go deeper", or a big code block?
 
 ## Deploy
 
-**Option A: one Railway service.** Build the client (`cd client && npm run build`), then deploy `server/`.
-Express serves `client/dist` automatically. Set `GEMINI_API_KEY` in Railway's variables.
+ClassLens runs as **one Railway service**: Express serves the API and the built React app from the same address.
+Keep them together: the sign-in cookie is only sent to the site that set it, so a frontend on another domain
+(for example Vercel) would never be signed in.
 
-**Option B: split.** Deploy `client/` to Vercel with `VITE_API_URL=https://<your-railway-app>`, and `server/` to
-Railway with `CLIENT_ORIGIN=https://<your-vercel-app>`.
+1. **Railway:** New Project -> Deploy from GitHub repo -> `classlens`. Railway runs `npm install` (which also installs
+   `server/` and `client/`), `npm run build` and `npm start` by itself.
+2. **Volume:** right-click the service -> Attach volume, mount path `/data`. Classes, notes and accounts live in a
+   SQLite file there; without a volume they are lost on every deploy.
+3. **Variables:**
 
-Classes and notes live in a SQLite file. On Railway, add a volume and set `DATA_DIR` to its path, or everything is
-lost on each deploy.
+   | Name | Value |
+   |---|---|
+   | `GEMINI_API_KEY` | your Gemini key |
+   | `GOOGLE_CLIENT_ID` | the Web client's Client ID |
+   | `VITE_GOOGLE_CLIENT_ID` | the same Client ID (built into the page) |
+   | `DATA_DIR` | `/data` |
+   | `TRUST_PROXY` | `1` (so the usage limits can tell visitors apart, and the cookie gets `Secure`) |
 
-Set `TRUST_PROXY=1` on Railway, so the usage limits can tell visitors apart.
+4. **Domain:** Settings -> Networking -> Generate Domain, e.g. `https://classlens-production.up.railway.app`.
+5. **Google Cloud:** Google Auth Platform -> Clients -> your Web client -> add that address under
+   *Authorized JavaScript origins*. While the app is in *Testing*, only test users can sign in; click
+   *Publish app* under Audience before real students use it.
 
 ## Usage limits
 
