@@ -87,8 +87,65 @@ export const Crumb = ({ href, children }) => (
   </a>
 );
 
+// Top-nav links hide on phones, where the wordmark and the join/sign-in actions already fill the row.
+// Everything these links point to is reachable from the home page or the account menu.
 export const HeaderLink = ({ href, children }) => (
-  <a href={href} className="rounded-lg px-3 py-1.5 hover:bg-fill">
+  <a href={href} className="hidden rounded-lg px-3 py-1.5 hover:bg-fill sm:inline-flex">
     {children}
   </a>
 );
+
+/**
+ * On a phone, several header actions become one ⋯ button with a small popup; on wider screens
+ * they stay inline. Pass actions as { label, onClick } items; the top note (if any) shows above them.
+ */
+export function OverflowMenu({ note, actions, label = "More actions" }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => (e.type === "keydown" ? e.key === "Escape" : !ref.current.contains(e.target)) && setOpen(false);
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative sm:hidden">
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-fill"
+      >
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+          <circle cx="3.5" cy="9" r="1.4" fill="currentColor" />
+          <circle cx="9" cy="9" r="1.4" fill="currentColor" />
+          <circle cx="14.5" cy="9" r="1.4" fill="currentColor" />
+        </svg>
+      </button>
+      {open && (
+        <ul className="animate-pop-in absolute right-0 top-full z-40 mt-1 w-44 overflow-hidden rounded-xl border border-line bg-white p-1.5 shadow-xl shadow-black/10">
+          {note && <li className="px-3 py-1.5 text-[13px] text-soft">{note}</li>}
+          {actions.map((a) => (
+            <li key={a.label}>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  a.onClick();
+                }}
+                className="w-full rounded-lg px-3 py-2 text-left hover:bg-fill"
+              >
+                {a.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

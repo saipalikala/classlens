@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import AnnotatedPage from "../components/AnnotatedPage.jsx";
-import Header, { Crumb } from "../components/Header.jsx";
+import Header, { Crumb, OverflowMenu } from "../components/Header.jsx";
 import { useThreads } from "../hooks/useThreads.js";
 import { shrinkImage } from "../shrinkImage.js";
 import { savedScan, saveScan, saveThreads } from "../storage.js";
@@ -162,10 +162,19 @@ function CodePage({ scan }) {
       >
         {draft === null ? (
           <>
-            <button onClick={() => setDraft(doc.code)} className={button}>
+            {/* On phones, Edit and Copy fold into a ⋯ menu so the "Your code" title has room. */}
+            <OverflowMenu
+              label="Code actions"
+              note={copied ? "Copied" : undefined}
+              actions={[
+                { label: "Edit code", onClick: () => setDraft(doc.code) },
+                { label: copied ? "Copied" : "Copy code", onClick: copy },
+              ]}
+            />
+            <button onClick={() => setDraft(doc.code)} className={`hidden sm:inline-flex ${button}`}>
               Edit
             </button>
-            <button onClick={copy} className={button}>
+            <button onClick={copy} className={`hidden sm:inline-flex ${button}`}>
               {copied ? "Copied" : "Copy"}
             </button>
           </>
@@ -198,11 +207,12 @@ function CodePage({ scan }) {
             lookAt={() => ({ selection: "This code", place: "", context: doc.code.slice(0, 3000) })}
             footer="AI can be wrong. Run the code to check."
           >
-            <div data-view="page" className="overflow-x-auto py-8 font-mono text-[15px] leading-8">
+            <div data-view="page" className="overflow-x-auto py-8 font-mono text-[14px] leading-7 sm:text-[15px] sm:leading-8">
               {lines.map((line, i) => (
                 <div key={i} className="flex">
-                  <span className="w-12 shrink-0 select-none pr-4 text-right text-stone-400 sm:w-16">{i + 1}</span>
-                  <span data-line={i} className="whitespace-pre pr-8">
+                  <span className="w-8 shrink-0 select-none pr-2 text-right text-stone-400 sm:w-16 sm:pr-4">{i + 1}</span>
+                  {/* On phones, wrap long lines so students see the whole code without horizontal scrolling. */}
+                  <span data-line={i} className="whitespace-pre-wrap pr-4 sm:whitespace-pre sm:pr-8">
                     {line || " "}
                   </span>
                 </div>

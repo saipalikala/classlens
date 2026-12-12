@@ -57,6 +57,9 @@ export default function GoogleButton({ onCredential }) {
     );
     return () => {
       gone = true;
+      // StrictMode runs this effect twice: clear the previously-rendered button so a second one
+      // isn't appended below the first.
+      if (box.current) box.current.innerHTML = "";
     };
   }, []);
 
