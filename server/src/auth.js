@@ -38,9 +38,9 @@ const findSession = db.prepare(
 );
 
 /** Sets req.user when the request carries a valid session cookie. Never trusts a user id from the browser. */
-export function session(req, _res, next) {
+export async function session(req, _res, next) {
   const token = readCookie(req, COOKIE);
-  req.user = token ? findSession.get(hash(token), now()) : undefined;
+  req.user = token ? await findSession.get(hash(token), now()) : undefined;
   next();
 }
 
@@ -75,26 +75,26 @@ auth.post("/google", signInLimit, async (req, res) => {
   }
 
   const name = (person.name || person.email.split("@")[0]).slice(0, 80);
-  db.prepare(
-    `INSERT INTO users (google_id, email, name, picture) VALUES (?, ?, ?, ?)
-     ON CONFLICT (google_id) DO UPDATE SET email = excluded.email, name = excluded.name, picture = excluded.picture`,
-  ).run(person.sub, person.email.slice(0, 200), name, person.picture?.slice(0, 500) ?? null);
-  const user = db.prepare("SELECT id, name, email, picture FROM users WHERE google_id = ?").get(person.sub);
+  await db
+    .prepare(
+      `INSERT INTO users (google_id, email, name, picture) VALUES (?, ?, ?, ?)
+       ON CONFLICT (google_id) DO UPDATE SET email = excluded.email, name = excluded.name, picture = excluded.picture`,
+    )
+    .run(person.sub, person.email.slice(0, 200), name, person.picture?.slice(0, 500) ?? null);
+  const user = await db.prepare("SELECT id, name, email, picture FROM users WHERE google_id = ?").get(person.sub);
 
-  db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now()); // tidy up old sessions
+  await db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now()); // tidy up old sessions
   const token = randomBytes(32).toString("base64url");
-  db.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)").run(
-    hash(token),
-    user.id,
-    new Date(Date.now() + SESSION_DAYS * DAY).toISOString(),
-  );
+  await db
+    .prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
+    .run(hash(token), user.id, new Date(Date.now() + SESSION_DAYS * DAY).toISOString());
   res.cookie(COOKIE, token, { ...cookieOptions(req), maxAge: SESSION_DAYS * DAY });
   res.json({ user });
 });
 
-auth.post("/logout", (req, res) => {
+auth.post("/logout", async (req, res) => {
   const token = readCookie(req, COOKIE);
-  if (token) db.prepare("DELETE FROM sessions WHERE id = ?").run(hash(token));
+  if (token) await db.prepare("DELETE FROM sessions WHERE id = ?").run(hash(token));
   res.clearCookie(COOKIE, cookieOptions(req));
   res.status(204).end();
 });
@@ -104,11 +104,11 @@ auth.post("/logout", (req, res) => {
 export const me = express.Router();
 me.use(signedIn);
 
-me.get("/classes", (req, res) => {
-  const teaching = db
+me.get("/classes", async (req, res) => {
+  const teaching = await db
     .prepare("SELECT code, name FROM classes WHERE owner_id = ? ORDER BY created_at")
     .all(req.user.id);
-  const joined = db
+  const joined = await db
     .prepare(
       `SELECT c.code, c.name, s.name AS student FROM students s JOIN classes c ON c.code = s.class_code
        WHERE s.user_id = ? ORDER BY s.joined_at DESC, s.id DESC`,
@@ -120,47 +120,44 @@ me.get("/classes", (req, res) => {
 /**
  * Moves what this browser made before signing in into the account:
  * classes it teaches (proven by the teacher key) and classes it joined (by the browser's random studentId).
+ * Runs each update one by one: `claim` is rare, and a crash in the middle just leaves this signed-in person
+ * to re-claim later.
  */
-me.post("/claim", (req, res) => {
+me.post("/claim", async (req, res) => {
   const list = (value) => (Array.isArray(value) ? value.slice(0, 50) : []);
   const userId = req.user.id;
   let classes = 0;
   let students = 0;
 
-  db.exec("BEGIN");
-  try {
-    for (const { code, key } of list(req.body?.classes)) {
-      const found = db.prepare("SELECT * FROM classes WHERE code = ?").get(String(code).toUpperCase());
-      if (!found || !keyMatches(found, key)) continue;
-      if (found.owner_id !== null && found.owner_id !== userId) continue; // already someone else's
-      db.prepare("UPDATE classes SET owner_id = ? WHERE code = ?").run(userId, found.code);
-      classes++;
-    }
+  for (const { code, key } of list(req.body?.classes)) {
+    const found = await db.prepare("SELECT * FROM classes WHERE code = ?").get(String(code).toUpperCase());
+    if (!found || !keyMatches(found, key)) continue;
+    if (found.owner_id !== null && found.owner_id !== userId) continue; // already someone else's
+    await db.prepare("UPDATE classes SET owner_id = ? WHERE code = ?").run(userId, found.code);
+    classes++;
+  }
 
-    for (const { code, studentId } of list(req.body?.students)) {
-      const classCode = String(code).toUpperCase();
-      const record = db
-        .prepare("SELECT * FROM students WHERE class_code = ? AND student_id = ?")
-        .get(classCode, String(studentId).slice(0, 64));
-      if (!record || (record.user_id !== null && record.user_id !== userId)) continue;
-      const mine = db.prepare("SELECT * FROM students WHERE class_code = ? AND user_id = ?").get(classCode, userId);
-      if (mine && mine.id !== record.id) {
-        // Joined on two devices before signing in: keep one record and move this one's questions to it.
-        db.prepare(
+  for (const { code, studentId } of list(req.body?.students)) {
+    const classCode = String(code).toUpperCase();
+    const record = await db
+      .prepare("SELECT * FROM students WHERE class_code = ? AND student_id = ?")
+      .get(classCode, String(studentId).slice(0, 64));
+    if (!record || (record.user_id !== null && record.user_id !== userId)) continue;
+    const mine = await db.prepare("SELECT * FROM students WHERE class_code = ? AND user_id = ?").get(classCode, userId);
+    if (mine && mine.id !== record.id) {
+      // Joined on two devices before signing in: keep one record and move this one's questions to it.
+      await db
+        .prepare(
           `UPDATE questions SET student_id = ? WHERE student_id = ?
            AND material_id IN (SELECT id FROM materials WHERE class_code = ?)`,
-        ).run(mine.student_id, record.student_id, classCode);
-        db.prepare("UPDATE students SET joined_at = min(joined_at, ?) WHERE id = ?").run(record.joined_at, mine.id);
-        db.prepare("DELETE FROM students WHERE id = ?").run(record.id);
-      } else {
-        db.prepare("UPDATE students SET user_id = ? WHERE id = ?").run(userId, record.id);
-      }
-      students++;
+        )
+        .run(mine.student_id, record.student_id, classCode);
+      await db.prepare("UPDATE students SET joined_at = min(joined_at, ?) WHERE id = ?").run(record.joined_at, mine.id);
+      await db.prepare("DELETE FROM students WHERE id = ?").run(record.id);
+    } else {
+      await db.prepare("UPDATE students SET user_id = ? WHERE id = ?").run(userId, record.id);
     }
-    db.exec("COMMIT");
-  } catch (err) {
-    db.exec("ROLLBACK");
-    throw err;
+    students++;
   }
   res.json({ classes, students });
 });

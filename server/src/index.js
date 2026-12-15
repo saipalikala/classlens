@@ -81,15 +81,15 @@ app.post("/api/explain", askLimit, async (req, res, next) => {
     let material, classCode;
     if (req.body.materialId) {
       classCode = String(req.body.classCode).toUpperCase();
-      material = findMaterial(classCode, req.body.materialId);
+      material = await findMaterial(classCode, req.body.materialId);
       ask.selection = ask.selection.replace(/\s+/g, " "); // PDF text breaks in the middle of sentences
       // A teacher previewing their own notes sends no studentId, so they don't skew the dashboard.
       // A signed-in student is recognised from the session, on whichever device they use.
-      const own = ownRecord(classCode, req);
-      const preview = !req.body.studentId && isTeacherOf(classCode, req);
+      const own = await ownRecord(classCode, req);
+      const preview = !req.body.studentId && (await isTeacherOf(classCode, req));
       const studentId = preview ? null : (own?.student_id ?? (req.body.studentId && String(req.body.studentId).slice(0, 64)));
       if (studentId) {
-        saveQuestion({
+        await saveQuestion({
           ...ask,
           classCode,
           materialId: material.id,
