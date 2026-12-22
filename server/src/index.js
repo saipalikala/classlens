@@ -3,7 +3,7 @@ import cors from "cors";
 import multer from "multer";
 import path from "node:path";
 import fs from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { explain, capture } from "./ai.js";
 import { MODELS, PROVIDER_NAME, USE_MOCK } from "./providers/index.js";
 import { stats } from "./pricing.js";
@@ -128,9 +128,15 @@ app.use((err, _req, res, _next) => {
   res.status(err.status || 500).json({ error: err.message || "Something went wrong." });
 });
 
-app.listen(PORT, () => {
-  console.log(
-    `ClassLens API on http://localhost:${PORT} ${USE_MOCK ? "(demo mode: mock answers)" : `(live AI: ${PROVIDER_NAME})`}`,
-  );
-  if (!USE_MOCK) console.log("Models:", MODELS);
-});
+// Start listening only when run directly (`node src/index.js`), not when imported by the tests.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  app.listen(PORT, () => {
+    console.log(
+      `ClassLens API on http://localhost:${PORT} ${USE_MOCK ? "(demo mode: mock answers)" : `(live AI: ${PROVIDER_NAME})`}`,
+    );
+    if (!USE_MOCK) console.log("Models:", MODELS);
+  });
+}
+
+// Exported so tests can start the app on an ephemeral port.
+export { app };

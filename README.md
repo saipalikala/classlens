@@ -1,6 +1,10 @@
 # ClassLens
 
+[![CI](https://github.com/saipalikala/classlens/actions/workflows/ci.yml/badge.svg)](https://github.com/saipalikala/classlens/actions/workflows/ci.yml)
+
 **Capture code from the classroom screen, understand any line instantly, without breaking your flow.**
+
+**🔗 Live demo: <https://classlens-b99w.onrender.com>** &nbsp;·&nbsp; free host, so the first visit may take ~30s to wake.
 
 Students often can't keep up when a teacher shows code on a projector: they miss lines while typing, and when
 they don't understand something, asking about it (to a person or a chatbot) interrupts the flow. ClassLens fixes both:
@@ -11,7 +15,9 @@ they don't understand something, asking about it (to a person or a chatbot) inte
 3. **Read:** teachers share notes with a class code; students read them in the app and highlight anything unclear.
 4. **See the gaps:** everything students ask shows up on the teacher's dashboard, with their name.
 
-> Next: accounts, live updates with WebSockets, and answers that search across all of the teacher's notes (RAG).
+Sign in with Google to keep your notebooks, highlights and margin notes on every device.
+
+> Next: live updates with WebSockets, and answers that search across all of the teacher's notes (RAG).
 
 ## Features
 
@@ -39,9 +45,11 @@ they don't understand something, asking about it (to a person or a chatbot) inte
 |---|---|
 | Frontend | React 19, Vite, Tailwind CSS v4, react-pdf |
 | Backend | Node.js, Express, Multer (uploads), Mammoth (Word files) |
-| Database | SQLite, using the driver built into Node |
+| Database | Turso (libSQL / cloud SQLite); falls back to a local file for development |
+| Auth | Google Sign-In (`google-auth-library`), HttpOnly session cookies (only a hash of the session id is stored) |
 | AI | Google Gemini API (`@google/genai`), with Anthropic Claude (`@anthropic-ai/sdk`) as an alternative |
-| Deploy | Vercel (frontend) + Railway (backend), or the backend alone serving the built frontend |
+| Tests / CI | Node's built-in test runner (`node --test`) + GitHub Actions |
+| Deploy | One service on Render (serves API + built frontend) with the database on Turso; Dockerfile included for any host |
 
 ## Run it locally
 
@@ -104,9 +112,22 @@ highlight ──► is it a follow-up, "go deeper", or a big code block?
                  └──── cache first-turn answers ┘
 ```
 
+## Tests
+
+```bash
+npm test        # runs the server test suite (Node's built-in runner, no extra dependency)
+```
+
+- **Unit tests** (`server/src/pricing.test.js`) cover the cost-aware routing math: per-model pricing, the running totals behind `/api/stats`, and cache-hit accounting.
+- **Integration tests** (`server/test/api.test.js`) run the real Express app against a throwaway local database with the AI in demo mode — no API key, no network, no Turso — and walk the whole class flow: create a class, join it, upload a note, ask about a highlight, and confirm it reaches the teacher's dashboard. They also check the guard rails (wrong teacher key, joining without a name, asking about class material without joining).
+
+GitHub Actions runs the tests and a production build of the client on every push and pull request (see `.github/workflows/ci.yml`).
+
 ## Deploy
 
-ClassLens runs as **one Railway service**: Express serves the API and the built React app from the same address.
+ClassLens is live on **Render + Turso** (one service serving the API and the built frontend). It also runs as **one Railway service** the same way; the steps below cover Railway, and Render is identical apart from where you click.
+
+Keep the API and frontend on **one domain**: the sign-in cookie is only sent to the site that set it, so a frontend on another domain (for example Vercel) would never be signed in.
 Keep them together: the sign-in cookie is only sent to the site that set it, so a frontend on another domain
 (for example Vercel) would never be signed in.
 
@@ -120,9 +141,14 @@ Keep them together: the sign-in cookie is only sent to the site that set it, so 
    |---|---|
    | `GEMINI_API_KEY` | your Gemini key |
    | `GOOGLE_CLIENT_ID` | the Web client's Client ID |
-   | `VITE_GOOGLE_CLIENT_ID` | the same Client ID (built into the page) |
-   | `DATA_DIR` | `/data` |
+   | `VITE_GOOGLE_CLIENT_ID` | the same Client ID (built into the page at build time) |
+   | `TURSO_URL` | your Turso database URL (`libsql://…`) |
+   | `TURSO_AUTH_TOKEN` | the Turso auth token |
    | `TRUST_PROXY` | `1` (so the usage limits can tell visitors apart, and the cookie gets `Secure`) |
+   | `MOCK_AI` | `true` to run without spending any AI quota (optional) |
+
+   With Turso set, the database lives in the cloud and no volume is needed. Without `TURSO_URL`, the server falls
+   back to a local SQLite file at `DATA_DIR` (set a volume so it survives redeploys).
 
 4. **Domain:** Settings -> Networking -> Generate Domain, e.g. `https://classlens-production.up.railway.app`.
 5. **Google Cloud:** Google Auth Platform -> Clients -> your Web client -> add that address under
@@ -144,15 +170,18 @@ When many students ask the same thing at the same moment, they share one AI requ
 
 ```
 server/src/
-  index.js     Express routes, validation, error handling
+  index.js     Express routes, validation, error handling (exports `app` for tests)
   ai.js        prompts, routing and cache (knows nothing about a specific AI company)
   providers/   gemini.js and claude.js: same generate() function, different APIs
-  db.js        SQLite tables: classes, students, materials, questions
-  classes.js   class, upload and dashboard routes
+  db.js        Turso/libSQL tables: classes, students, materials, questions, users, sessions, notes
+  auth.js      Google sign-in, sessions, and linking classes/notes to an account
+  classes.js   class, upload, dashboard and margin-note routes
   teaching.js  study guides, sorting questions by type, class plans (AI answers as JSON)
   limits.js    rate limits and the daily AI budget
-  pricing.js   prices, cost/savings stats
+  pricing.js   prices, cost/savings stats  (+ pricing.test.js)
   mock.js      demo mode answers
+server/test/
+  api.test.js  end-to-end tests over the whole class flow
 client/src/
   pages/       HomePage (classes), ClassPage (notes list), ReaderPage, ScanPage, TeachPage
   anchors.js   remembers where a highlight is, so it survives reloads and other screen sizes
