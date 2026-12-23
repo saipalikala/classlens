@@ -16,29 +16,69 @@ export const LabelInput = (props) => (
   />
 );
 
-/** A class, as the notebook students already know: cloth spine, label on the cover, ribbon where they stopped. */
-export default function Notebook({ href, blank, ribbon, children }) {
+/**
+ * A class, as the notebook students already know: a thick bound book with a cloth spine, the cut edges of
+ * its pages showing along the fore-edge, a label on the cover, and a ribbon where they stopped.
+ * The face stays flat-on so the label (and the forms some notebooks hold) stay readable; only a notebook
+ * you can open (one with `href`) tilts and lifts in 3D when you hover it.
+ */
+export default function Notebook({ href, blank, ribbon, angled, children }) {
   const cover = (
-    <div
-      className={`relative aspect-[3/4] max-sm:aspect-[8/5] rounded-l-[5px] rounded-r-2xl ${
-        blank ? "border-2 border-dashed border-stone-300 bg-white" : "bg-cover shadow-[0_10px_24px_-12px_rgb(0_0_0/0.35)]"
-      }`}
-    >
-      {!blank && <span className="absolute inset-y-0 left-0 w-5 rounded-l-[5px] bg-ink" />}
+    <div className="relative aspect-[3/4] max-sm:aspect-[8/5]">
+      {/* The block of pages the cover sits on. Three offset layers peek out at the bottom-right so the
+          book reads as a real, thick object rather than a flat card. */}
+      {!blank && (
+        <>
+          <span aria-hidden="true" className="absolute inset-0 translate-x-[7px] translate-y-[6px] rounded-l-[5px] rounded-r-2xl bg-stone-300" />
+          <span aria-hidden="true" className="absolute inset-0 translate-x-[4px] translate-y-[4px] rounded-l-[5px] rounded-r-2xl bg-stone-100" />
+          {/* Fore-edge: fine horizontal lines along the right side, like the cut edges of stacked pages. */}
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-[6px] right-[2px] w-[6px] translate-x-[5px] rounded-r-[3px] bg-white"
+            style={{ backgroundImage: "repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.07) 2px 3px)" }}
+          />
+        </>
+      )}
+      {/* The cover itself. */}
       <div
-        className={`absolute inset-x-0 top-[17%] max-sm:top-5 space-y-2 rounded-md bg-white p-3.5 ${blank ? "mx-4" : "ml-9 mr-4"}`}
+        className={`relative h-full overflow-hidden rounded-l-[5px] rounded-r-2xl ${
+          blank
+            ? "border-2 border-dashed border-stone-300 bg-white"
+            : "bg-cover shadow-[0_14px_28px_-14px_rgb(0_0_0/0.45)]"
+        }`}
       >
-        {children}
+        {!blank && (
+          <>
+            {/* Cloth spine, with a thin highlight where it meets the cover and a soft shading at the hinge. */}
+            <span className="absolute inset-y-0 left-0 w-5 bg-ink" />
+            <span className="absolute inset-y-0 left-5 w-px bg-white/40" />
+            <span className="absolute inset-y-0 left-[21px] w-3 bg-gradient-to-r from-black/10 to-transparent" />
+          </>
+        )}
+        <div
+          className={`absolute inset-x-0 top-[17%] max-sm:top-5 space-y-2 rounded-md bg-white p-3.5 shadow-sm ${
+            blank ? "mx-4" : "ml-9 mr-4"
+          }`}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );
 
   return (
-    <div className="w-full sm:w-[236px]">
+    <div className="w-full [perspective:1400px] sm:w-[236px]">
       {href ? (
-        <a href={href} className="block rounded-2xl transition-transform duration-200 hover:-translate-y-1">
+        // A cover you can open: sits at a gentle angle, and turns further and lifts when you hover it.
+        <a
+          href={href}
+          className="block origin-bottom transition-transform duration-300 ease-out [transform:rotateY(-7deg)_rotateX(3deg)] hover:-translate-y-1.5 hover:[transform:rotateX(7deg)_rotateY(-13deg)]"
+        >
           {cover}
         </a>
+      ) : angled ? (
+        // A decorative notebook (e.g. the sign-in hero): held at an angle, like a real book in your hand.
+        <div className="origin-center [transform:rotateY(-15deg)_rotateX(6deg)]">{cover}</div>
       ) : (
         cover
       )}

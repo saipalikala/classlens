@@ -42,7 +42,7 @@ export default function SignInPage() {
           </p>
         </div>
         <div className="max-md:hidden">
-          <Notebook>
+          <Notebook angled>
             <LabelLine label="Name">{user?.name ?? "You"}</LabelLine>
             <LabelLine label="Notes">On every device</LabelLine>
           </Notebook>
