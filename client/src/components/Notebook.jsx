@@ -17,6 +17,50 @@ export const LabelInput = (props) => (
 );
 
 /**
+ * An open notebook, seen from above at a slight tilt: two ruled pages meeting at the binding, with the
+ * student's handwriting on the right page. Decorative only (e.g. the sign-in hero). `children` is the
+ * handwritten content for the right page.
+ */
+export function OpenNotebook({ children }) {
+  // Faint horizontal rules; the handwriting uses the same 28px rhythm so it sits on the lines.
+  const ruled = {
+    backgroundImage: "repeating-linear-gradient(to bottom, transparent 0 27px, rgb(28 28 27 / 0.08) 27px 28px)",
+    backgroundPositionY: "15px",
+  };
+  const page = "relative flex-1 bg-[#faf9f4]";
+  return (
+    <div className="w-full [perspective:1700px] sm:w-[420px]">
+      <div className="relative [transform:rotateX(9deg)]">
+        {/* The block of pages under the open spread, peeking out as thickness. */}
+        <span aria-hidden="true" className="absolute inset-x-1 -bottom-[7px] top-[7px] rounded-[12px] bg-stone-300" />
+        <span aria-hidden="true" className="absolute inset-x-0.5 -bottom-[3px] top-[3px] rounded-[12px] bg-stone-200" />
+
+        <div className="relative flex aspect-[16/10] overflow-hidden rounded-[12px] shadow-[0_28px_52px_-24px_rgb(0_0_0/0.55)]">
+          {/* Left page: a fresh ruled page with the amber margin line. */}
+          <div className={`${page} rounded-l-[12px]`} style={ruled}>
+            <span aria-hidden="true" className="absolute inset-y-0 left-7 w-px bg-brand/70" />
+            {/* pages curving into the binding */}
+            <span aria-hidden="true" className="absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-black/15 to-transparent" />
+          </div>
+
+          {/* The binding crease down the middle. */}
+          <span aria-hidden="true" className="w-px bg-black/25" />
+
+          {/* Right page: the amber margin, plus the handwriting. */}
+          <div className={`${page} rounded-r-[12px]`} style={ruled}>
+            <span aria-hidden="true" className="absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-black/15 to-transparent" />
+            <span aria-hidden="true" className="absolute inset-y-0 left-7 w-px bg-brand/70" />
+            <div className="relative overflow-hidden pl-10 pr-5 pt-[15px] font-hand text-[16px] leading-[28px] text-ink">
+              {children}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * A class, as the notebook students already know: a thick bound book with a cloth spine, the cut edges of
  * its pages showing along the fore-edge, a label on the cover, and a ribbon where they stopped.
  * The face stays flat-on so the label (and the forms some notebooks hold) stay readable; only a notebook

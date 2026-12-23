@@ -2,7 +2,7 @@ import { useAuth } from "../auth.jsx";
 import { Avatar } from "../components/Account.jsx";
 import GoogleButton from "../components/GoogleButton.jsx";
 import Header from "../components/Header.jsx";
-import Notebook, { LabelLine } from "../components/Notebook.jsx";
+import { OpenNotebook } from "../components/Notebook.jsx";
 
 /** Sign in with Google, so notebooks follow you to every device. */
 export default function SignInPage() {
@@ -42,10 +42,11 @@ export default function SignInPage() {
           </p>
         </div>
         <div className="max-md:hidden">
-          <Notebook angled>
-            <LabelLine label="Name">{user?.name ?? "You"}</LabelLine>
-            <LabelLine label="Notes">On every device</LabelLine>
-          </Notebook>
+          <OpenNotebook>
+            <p>{user?.name ?? "Your name"}</p>
+            <p>notes + highlights</p>
+            <p className="text-soft">on every device ✓</p>
+          </OpenNotebook>
         </div>
       </main>
     </div>
