@@ -48,7 +48,7 @@ function NamePage({ room, onDone }) {
             {error && <p className="text-[13px] text-red-700">{error}</p>}
             <button
               disabled={busy || name.trim().length < 2}
-              className="w-full rounded-md bg-ink py-2 text-[14.5px] font-medium text-white hover:bg-black disabled:bg-fill disabled:text-soft"
+              className="btn-chrome w-full rounded-md py-2 text-[14.5px] font-medium"
             >
               Open notebook
             </button>
@@ -56,7 +56,7 @@ function NamePage({ room, onDone }) {
         </form>
         <div>
           <h1 className="text-[34px] font-medium leading-tight tracking-tight sm:text-[44px]">Put your name on it</h1>
-          <p className="mt-4 max-w-[42ch] text-[17px] leading-relaxed text-soft">
+          <p className="mt-4 max-w-[42ch] text-[17px] leading-relaxed text-sky-soft">
             Your teacher sees your name with your questions, so they can help you. Classmates don't. Add your roll number if
             someone has the same name.
           </p>
@@ -93,21 +93,21 @@ export default function ClassPage({ room, id, onJoined }) {
       <Header path={<Crumb href="#/">Notebooks</Crumb>} />
       <main className="mx-auto max-w-[760px] px-6 pb-24 pt-12 sm:pt-16">
         <h1 className="break-words text-[32px] font-medium leading-tight tracking-tight sm:text-[40px]">{room.name}</h1>
-        <p className="mt-2 text-[15px] text-soft">
-          <span className="font-hand text-[18px] text-ink">{student}</span>
-          <button onClick={() => setRenaming(true)} className="ml-3 underline underline-offset-4 hover:text-ink">
+        <p className="mt-2 text-[15px] text-sky-soft">
+          <span className="font-hand text-[18px] text-sky">{student}</span>
+          <button onClick={() => setRenaming(true)} className="ml-3 underline underline-offset-4 hover:text-sky">
             Change name
           </button>
         </p>
         {room.materials.length === 0 ? (
-          <p className="mt-12 text-[17px] text-soft">This notebook is still empty. Your teacher hasn't added any notes yet.</p>
+          <p className="mt-12 text-[17px] text-sky-soft">This notebook is still empty. Your teacher hasn't added any notes yet.</p>
         ) : (
-          <ul className="mt-10 border-t border-line">
+          <ul className="mt-10 border-t border-edge">
             {room.materials.map((m) => {
               const mine = savedThreads(`${room.code}/${m.id}`).length;
               const stopped = String(m.id) === lastId;
               return (
-                <li key={m.id} className="relative border-b border-line">
+                <li key={m.id} className="relative border-b border-edge">
                   {stopped && (
                     <span
                       aria-hidden="true"
@@ -117,10 +117,10 @@ export default function ClassPage({ room, id, onJoined }) {
                   )}
                   <a
                     href={`#/class/${room.code}/${m.id}`}
-                    className="flex items-baseline justify-between gap-4 py-4 pl-6 pr-2 hover:bg-fill"
+                    className="flex items-baseline justify-between gap-4 py-4 pl-6 pr-2 hover-shell"
                   >
                     <span className="min-w-0 break-words text-[17px] font-medium">{m.title}</span>
-                    <span className="shrink-0 text-[14px] text-soft">
+                    <span className="shrink-0 text-[14px] text-sky-soft">
                       {mine ? `${mine} margin ${mine === 1 ? "note" : "notes"}` : stopped ? "You stopped here" : day(m.createdAt)}
                     </span>
                   </a>

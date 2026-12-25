@@ -13,10 +13,10 @@ export default class ErrorBoundary extends Component {
     return (
       <main className="px-6 pt-[25vh] text-center">
         <h1 className="text-[26px] font-medium tracking-tight">This page stopped working</h1>
-        <p className="mt-3 text-[17px] text-soft">Your notes are saved. Reload the page to continue.</p>
+        <p className="mt-3 text-[17px] text-sky-soft">Your notes are saved. Reload the page to continue.</p>
         <button
           onClick={() => window.location.reload()}
-          className="mt-7 rounded-md bg-ink px-6 py-3 text-[16px] font-medium text-white hover:bg-black"
+          className="btn-chrome mt-7 rounded-md px-6 py-3 text-[16px] font-medium"
         >
           Reload page
         </button>

@@ -46,7 +46,7 @@ function NewNotebook({ first, autoFocus, initial = "", givenError = "" }) {
         </p>
         <button
           disabled={code.length !== 6 || busy}
-          className="w-full rounded-md bg-ink py-2 text-[14.5px] font-medium text-white hover:bg-black disabled:bg-fill disabled:text-soft"
+          className="btn-chrome w-full rounded-md py-2 text-[14.5px] font-medium"
         >
           Join class
         </button>
@@ -74,7 +74,7 @@ export default function HomePage({ error, code }) {
             <h1 className="text-[40px] font-medium leading-[1.08] tracking-tight sm:text-[56px]">
               Class notes that <span className="marker">explain themselves</span>
             </h1>
-            <p className="mt-6 max-w-[42ch] text-[18px] leading-relaxed text-soft">
+            <p className="mt-6 max-w-[42ch] text-[18px] leading-relaxed text-sky-soft">
               Read your teacher's notes here. Highlight what you don't understand, and the explanation appears in the margin.
             </p>
           </div>
