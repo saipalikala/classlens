@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import Account from "./Account.jsx";
+import ThemeToggle from "./ThemeToggle.jsx";
 
 export const DemoContext = createContext(false);
 
@@ -24,7 +25,7 @@ export function NoteMenu({ title, notes, code }) {
       <button
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1.5 font-medium hover:bg-fill"
+        className="flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1.5 font-medium hover-shell"
       >
         <span className="truncate">{title}</span>
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="shrink-0">
@@ -39,7 +40,7 @@ export function NoteMenu({ title, notes, code }) {
         </svg>
       </button>
       {open && (
-        <ul className="animate-pop-in absolute left-0 top-full z-40 mt-1 max-h-[60vh] w-[min(340px,80vw)] overflow-y-auto rounded-xl border border-line bg-white p-1.5 shadow-xl shadow-black/10">
+        <ul className="animate-pop-in absolute left-0 top-full z-40 mt-1 max-h-[60vh] w-[min(340px,80vw)] overflow-y-auto rounded-xl border border-line bg-white p-1.5 text-ink shadow-xl shadow-black/40">
           {notes.map((n) => (
             <li key={n.id}>
               <a
@@ -62,16 +63,17 @@ export function NoteMenu({ title, notes, code }) {
 export default function Header({ path, children }) {
   const demo = useContext(DemoContext);
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line px-4 text-[15px] sm:px-6">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-edge px-4 text-[15px] sm:px-6">
       <div className="flex min-w-0 items-center gap-1">
         <a href="#/" className="mr-1 shrink-0 text-[17px] font-semibold tracking-tight">
           Class<span className="marker">Lens</span>
         </a>
-        {demo && <span className="hidden shrink-0 text-[13px] text-soft sm:inline">demo</span>}
+        {demo && <span className="hidden shrink-0 text-[13px] text-sky-soft sm:inline">demo</span>}
         {path}
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {children}
+        <ThemeToggle />
         <Account />
       </div>
     </header>
@@ -81,7 +83,7 @@ export default function Header({ path, children }) {
 export const Crumb = ({ href, children }) => (
   <a
     href={href}
-    className="hidden max-w-[28ch] shrink-0 truncate rounded-lg px-2 py-1.5 text-soft hover:bg-fill hover:text-ink sm:block"
+    className="hidden max-w-[28ch] shrink-0 truncate rounded-lg px-2 py-1.5 text-sky-soft hover-shell hover:text-sky sm:block"
   >
     {children}
   </a>
@@ -90,7 +92,7 @@ export const Crumb = ({ href, children }) => (
 // Top-nav links hide on phones, where the wordmark and the join/sign-in actions already fill the row.
 // Everything these links point to is reachable from the home page or the account menu.
 export const HeaderLink = ({ href, children }) => (
-  <a href={href} className="hidden rounded-lg px-3 py-1.5 hover:bg-fill sm:inline-flex">
+  <a href={href} className="hidden rounded-lg px-3 py-1.5 hover-shell sm:inline-flex">
     {children}
   </a>
 );
@@ -119,7 +121,7 @@ export function OverflowMenu({ note, actions, label = "More actions" }) {
         aria-label={label}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-fill"
+        className="flex h-9 w-9 items-center justify-center rounded-lg hover-shell"
       >
         <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
           <circle cx="3.5" cy="9" r="1.4" fill="currentColor" />
@@ -128,7 +130,7 @@ export function OverflowMenu({ note, actions, label = "More actions" }) {
         </svg>
       </button>
       {open && (
-        <ul className="animate-pop-in absolute right-0 top-full z-40 mt-1 w-44 overflow-hidden rounded-xl border border-line bg-white p-1.5 shadow-xl shadow-black/10">
+        <ul className="animate-pop-in absolute right-0 top-full z-40 mt-1 w-44 overflow-hidden rounded-xl border border-line bg-white p-1.5 text-ink shadow-xl shadow-black/40">
           {note && <li className="px-3 py-1.5 text-[13px] text-soft">{note}</li>}
           {actions.map((a) => (
             <li key={a.label}>

@@ -7,7 +7,7 @@ import { shrinkImage } from "../shrinkImage.js";
 import { savedScan, saveScan, saveThreads } from "../storage.js";
 
 const CONTEXT_LINES = 2; // lines sent around a highlight: enough context, few tokens
-const button = "rounded-lg px-3 py-1.5 hover:bg-fill";
+const button = "rounded-lg px-3 py-1.5 hover-shell";
 
 function openCode({ code, language }) {
   saveThreads("scan", []); // new code starts with an empty margin
@@ -41,7 +41,7 @@ function NewSheet() {
       <Header path={<Crumb href="#/">Notebooks</Crumb>} />
       <main className="mx-auto max-w-[760px] px-6 pb-20 pt-12 sm:pt-16">
         <h1 className="text-[32px] font-medium leading-tight tracking-tight sm:text-[40px]">Copy code from the board</h1>
-        <p className="mt-3 max-w-[52ch] text-[17px] leading-relaxed text-soft">
+        <p className="mt-3 max-w-[52ch] text-[17px] leading-relaxed text-sky-soft">
           Add a photo and get code you can copy. Then highlight any line to have it explained in the margin.
         </p>
         <div
@@ -62,13 +62,13 @@ function NewSheet() {
             setDragging(false);
             readPhoto(e.dataTransfer.files[0]);
           }}
-          className={`mt-8 flex border transition-colors ${dragging ? "border-ink bg-fill" : "border-line"}`}
+          className={`mt-8 flex overflow-hidden rounded-xl border bg-paper text-ink shadow-[0_24px_50px_-26px_rgb(0_0_0/0.6)] transition-colors ${dragging ? "border-[#9aa2ad] bg-fill" : "border-white/70"}`}
         >
           <div className="w-8 shrink-0 border-r-2 border-brand sm:w-12" />
           {photo ? (
             <div className="flex-1 p-5">
               <img src={photo} alt="Your photo" className="max-h-72" />
-              <p role="status" className="animate-thinking mt-4 text-[16px] text-soft">
+              <p role="status" className="animate-thinking mt-4 text-[16px] text-soft/80">
                 Copying the code from your photo
               </p>
             </div>
@@ -84,30 +84,30 @@ function NewSheet() {
             />
           )}
         </div>
-        {error && <p className="mt-3 text-[15px] text-red-700">{error}</p>}
+        {error && <p className="mt-3 text-[15px] text-danger">{error}</p>}
         {!photo && (
           <div className="mt-5 flex flex-wrap items-center gap-2 text-[15px]">
             {text.trim() ? (
               <button
                 onClick={() => openCode({ code: text.replace(/\s+$/, ""), language: "text" })}
-                className="rounded-md bg-ink px-5 py-2.5 font-medium text-white hover:bg-black"
+                className="btn-chrome rounded-md px-5 py-2.5 font-medium"
               >
                 Use this code
               </button>
             ) : (
               <button
                 onClick={() => file.current.click()}
-                className="rounded-md bg-ink px-5 py-2.5 font-medium text-white hover:bg-black"
+                className="btn-chrome rounded-md px-5 py-2.5 font-medium"
               >
                 Add a photo
               </button>
             )}
             {savedScan() && (
-              <a href="#/scan/code" className="rounded-md px-4 py-2.5 hover:bg-fill">
+              <a href="#/scan/code" className="ghost-dark rounded-md px-4 py-2.5">
                 Open my last code
               </a>
             )}
-            <button onClick={async () => openCode(await api.sample())} className="rounded-md px-4 py-2.5 hover:bg-fill">
+            <button onClick={async () => openCode(await api.sample())} className="ghost-dark rounded-md px-4 py-2.5">
               Try an example
             </button>
           </div>
@@ -184,7 +184,7 @@ function CodePage({ scan }) {
               setDoc((d) => ({ ...d, code: draft }));
               setDraft(null);
             }}
-            className="rounded-md bg-ink px-4 py-1.5 font-medium text-white hover:bg-black"
+            className="btn-chrome rounded-md px-4 py-1.5 font-medium"
           >
             Save changes
           </button>
@@ -198,7 +198,7 @@ function CodePage({ scan }) {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             spellCheck={false}
-            className="h-full w-full resize-none px-6 py-8 font-mono text-[15px] leading-8 outline-none sm:px-16"
+            className="h-full w-full resize-none bg-paper px-6 py-8 font-mono text-[15px] leading-8 text-ink outline-none sm:px-16"
           />
         ) : (
           <AnnotatedPage

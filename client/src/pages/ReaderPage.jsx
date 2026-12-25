@@ -11,7 +11,7 @@ import { rememberOpened, studentId, teacherKey } from "../storage.js";
 // The PDF reader is big, so it only downloads when someone opens a PDF.
 const PdfViewer = lazy(() => import("../components/PdfViewer.jsx"));
 
-const Opening = () => <p className="animate-thinking py-[30vh] text-center text-soft">Opening your notes</p>;
+const Opening = () => <p className="animate-thinking py-[30vh] text-center text-sky-soft">Opening your notes</p>;
 
 const VIEWS = [
   ["notes", "Notes"],
@@ -73,7 +73,7 @@ export default function ReaderPage({ code, id, room, preview }) {
             key={key}
             onClick={() => setView(key)}
             aria-pressed={view === key}
-            className={`whitespace-nowrap px-1.5 py-1.5 sm:px-2.5 ${view === key ? "font-medium" : "text-soft hover:text-ink"}`}
+            className={`whitespace-nowrap px-1.5 py-1.5 sm:px-2.5 ${view === key ? "font-medium" : "text-sky-soft hover:text-sky"}`}
           >
             <span className={view === key ? "marker" : ""}>
               {key === "guide" ? (
@@ -93,7 +93,7 @@ export default function ReaderPage({ code, id, room, preview }) {
       {error ? (
         <main className="px-6 pt-[22vh] text-center">
           <p className="text-[18px]">{error}</p>
-          <a href={back.href} className="mt-5 inline-block rounded-md bg-ink px-5 py-2.5 text-[15px] text-white hover:bg-black">
+          <a href={back.href} className="btn-chrome mt-5 inline-block rounded-md px-5 py-2.5 text-[15px]">
             Back to {back.label}
           </a>
         </main>

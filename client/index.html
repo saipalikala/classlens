@@ -8,6 +8,18 @@
       name="description"
       content="Read your teacher's notes. Highlight what you don't understand. The explanation appears in the margin, in your language."
     />
+    <script>
+      // Apply the saved theme before anything paints, so there's no flash of the wrong desk.
+      // Dark (charcoal) is the default when nothing is saved.
+      (function () {
+        try {
+          var t = localStorage.getItem("classlens-theme");
+          document.documentElement.setAttribute("data-theme", t === "light" ? "light" : "dark");
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      })();
+    </script>
     <style>
       /* The splash below renders before React is parsed, so visitors see something within ~100ms.
          On Render's free tier the first cold-start request to the server can take up to a minute,
@@ -21,8 +33,8 @@
         align-items: center;
         justify-content: center;
         gap: 18px;
-        background: #ffffff;
-        color: #1c1c1b;
+        background: #1f1f1f;
+        color: #f1f1ef;
         font-family:
           "Segoe UI",
           system-ui,
@@ -36,8 +48,10 @@
         letter-spacing: -0.02em;
       }
       #splash .mark {
-        background: linear-gradient(transparent 58%, #ffc23d 58%, #ffc23d 92%, transparent 92%);
-        padding: 0 0.08em;
+        background: #ffc23d;
+        color: #3a2c00;
+        border-radius: 3px;
+        padding: 0 0.12em;
       }
       #splash .dot {
         width: 10px;
@@ -50,7 +64,7 @@
         animation: splash-pulse 1.1s ease-in-out infinite;
       }
       #splash .note {
-        color: #5f5f5b;
+        color: #a0a09a;
         font-size: 14px;
         max-width: 260px;
         text-align: center;
@@ -77,14 +91,13 @@
           background: #e6e6e3;
         }
       }
-      @media (prefers-color-scheme: dark) {
-        #splash {
-          background: #0b0b0a;
-          color: #f1f1ee;
-        }
-        #splash .note {
-          color: #a0a098;
-        }
+      /* Follow the theme chosen in the app (set on <html> before paint), not the OS. */
+      html[data-theme="light"] #splash {
+        background: #ffffff;
+        color: #242424;
+      }
+      html[data-theme="light"] #splash .note {
+        color: #5f5f5b;
       }
     </style>
   </head>

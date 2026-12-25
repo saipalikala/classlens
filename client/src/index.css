@@ -1,66 +1,166 @@
 @import "tailwindcss";
 
 /*
-  ClassLens design tokens
-  ClassLens is a notebook. Printed text is the teacher's, handwriting is the student's, and answers sit in the margin.
-  Black, white and grey. Amber is the only color: the highlighter, the margin line and the ribbon.
+  ClassLens design tokens — "Light black · white · yellow"
+  Dark theme: a charcoal ("light black") desk. Light theme: a white desk. On both, the paper
+  (notebooks, reader, cards) is white and the accent is a yellow highlighter. No silver.
+  Printed text is the teacher's, handwriting is the student's, answers sit in the margin.
 */
 @theme {
   --font-sans: "Geist Variable", "Segoe UI", system-ui, sans-serif;
   --font-hand: "Kalam", "Segoe Print", "Nirmala UI", cursive;
   --font-mono: "SF Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
 
+  /* Text on WHITE paper (notebooks, the reader, cards) */
+  --color-ink: #242424;
+  --color-soft: #585858; /* secondary text on paper */
+
+  /* Text on the DARK charcoal shell (header, hero, dashboard) */
+  --color-sky: #f1f1ef;
+  --color-sky-soft: #b9b9b6; /* secondary text on the shell */
+
+  /* Amber highlighter — the accent: the highlighter ink, the margin rule, the ribbon. Reads on paper and on dark. */
   --color-brand: #ffc23d;
-  --color-brand-soft: #fff3d1;
-  --color-brand-ink: #8a5a00; /* amber text on white (passes WCAG AA) */
+  --color-brand-soft: #ffe8ba;
+  --color-brand-ink: #4a3608; /* warm-dark text on an amber fill */
 
-  --color-ink: #1c1c1b;
-  --color-soft: #5f5f5b; /* secondary text */
-  --color-line: #e6e6e3;
-  --color-fill: #f1f1ee; /* hover, selected */
-  --color-cover: #e4e3de; /* notebook covers */
+  --color-line: #e7e7e7; /* hairlines on paper */
+  --color-fill: #efefef; /* hover, selected — on paper */
+  --color-cover: #2a2a2a; /* notebook covers — "light black" charcoal */
+
+  /* Shell + glass */
+  --color-onyx: #242424;
+  --color-edge: #383838; /* hairlines on the dark shell */
+  --color-paper: #fcfcfc; /* the reader's white reading sheet */
+
+  --color-raise: rgb(255 255 255 / 0.05); /* a faintly raised panel on the shell */
+  --color-danger: #f87171; /* errors, readable on the shell */
 }
 
+/* The shell's hover tint flips with the theme (light tint on the dark desk, dark tint on the light desk). */
+:root {
+  --shell-hover: rgb(255 255 255 / 0.1);
+}
+
+/* The charcoal "light black" desk the whole app sits on */
 body {
-  @apply bg-white text-ink antialiased;
+  @apply antialiased;
+  color: var(--color-sky);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.02'/%3E%3C/svg%3E"),
+    radial-gradient(820px 360px at 50% -6%, rgb(255 255 255 / 0.04), transparent 70%),
+    radial-gradient(860px 540px at 85% -8%, rgb(255 194 61 / 0.09), transparent 58%),
+    linear-gradient(165deg, #323232, #1b1b1b);
+  background-attachment: fixed;
 }
 
-/* Keyboard users always see where they are */
+/* Keyboard users always see where they are — a yellow-gold ring, on charcoal or on paper */
 @layer base {
   :focus-visible {
-    outline: 2px solid var(--color-ink);
+    outline: 2px solid #d99b1f;
     outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* A bright frosted-glass card: white paper that floats on the charcoal desk with a wet-glass sheen. */
+  .glass {
+    position: relative;
+    background:
+      linear-gradient(122deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 26%),
+      radial-gradient(150% 92% at 50% -26%, rgb(255 255 255 / 0.45), transparent 56%),
+      linear-gradient(180deg, rgb(250 250 250 / 0.96), rgb(238 238 238 / 0.9));
+    border: 1px solid rgb(255 255 255 / 0.9);
+    box-shadow:
+      0 1px 0 rgb(255 255 255 / 0.96) inset,
+      0 2px 4px rgb(0 0 0 / 0.14),
+      0 14px 26px -10px rgb(0 0 0 / 0.4),
+      0 34px 62px -26px rgb(0 0 0 / 0.6);
+    color: var(--color-ink);
+  }
+  /* Sweeping specular streak across a glass surface. Add .glossy next to .glass. */
+  .glossy::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(118deg, transparent 38%, rgb(255 255 255 / 0.3) 48%, transparent 58%);
+    opacity: 0.7;
+  }
+
+  /* Primary button — a solid yellow highlighter chip (no chrome; class name kept) */
+  .btn-chrome {
+    color: #332400;
+    background: linear-gradient(180deg, #ffd264, #ffc23d);
+    box-shadow:
+      0 1px 0 rgb(255 255 255 / 0.5) inset,
+      0 -1px 0 rgb(0 0 0 / 0.1) inset,
+      0 2px 4px rgb(0 0 0 / 0.16),
+      0 12px 24px -12px rgb(216 150 30 / 0.55);
+  }
+  .btn-chrome:hover {
+    filter: brightness(1.04);
+  }
+  .btn-chrome:disabled {
+    background: rgb(140 140 140 / 0.22);
+    color: #8c8c8c;
+    box-shadow: none;
+    filter: none;
+  }
+
+  /* A quiet button/field on the dark shell (frosted, light text) */
+  .ghost-dark {
+    color: var(--color-sky);
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.03) 55%), rgb(255 255 255 / 0.04);
+    border: 1px solid rgb(255 255 255 / 0.14);
+  }
+  .ghost-dark:hover {
+    background: rgb(255 255 255 / 0.1);
+  }
+
+  /* Hover tint for quiet controls on the shell (nav links, icon buttons, list rows). Flips with the theme. */
+  .hover-shell {
+    transition: background-color 0.12s ease;
+  }
+  .hover-shell:hover {
+    background-color: var(--shell-hover);
   }
 }
 
 /* Selecting text in the code view looks like a highlighter */
 .code-view ::selection {
-  background: var(--color-brand);
+  background: rgb(255 194 61 / 0.58);
   color: var(--color-ink);
 }
 
 /* In a PDF the real text is drawn on a canvas underneath, so the selectable copy stays invisible */
 .code-view .textLayer ::selection {
-  background: rgb(255 194 61 / 0.7);
+  background: rgb(255 194 61 / 0.6);
   color: transparent;
 }
 
 /* Highlights that have a margin note. Painted by the browser, so the text itself is never changed. */
 ::highlight(note) {
-  background-color: rgb(255 194 61 / 0.42);
+  background-color: rgb(255 194 61 / 0.45);
 }
 ::highlight(note-open) {
-  background-color: rgb(255 194 61 / 0.8);
+  background-color: rgb(255 194 61 / 0.72);
 }
-/* Like real highlighter ink: the printed text stays fully black underneath */
+/* Like real highlighter ink: the printed text stays fully dark underneath */
 .code-view .textLayer {
   mix-blend-mode: multiply;
 }
 
-/* Wordmark: "Lens" sits on a highlighter stroke */
+/* Wordmark + hero: "Lens" sits on an amber highlighter stroke with warm-dark ink — the splash look, on onyx or paper */
 .marker {
-  background: linear-gradient(transparent 58%, var(--color-brand) 58%, var(--color-brand) 92%, transparent 92%);
-  padding: 0 0.08em;
+  background: linear-gradient(180deg, #ffd873, #ffc23d 90%);
+  color: #3a2c00;
+  padding: 0 0.14em;
+  border-radius: 3px;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.4) inset;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 
 @keyframes pop-in {
@@ -92,4 +192,56 @@ body {
   .animate-thinking {
     animation: none;
   }
+}
+
+/* ────────────────────────────────────────────────────────────────────────
+   LIGHT THEME — white desk
+   The desk becomes a clean white instead of the dark charcoal.
+   The paper surfaces (reader, notebooks, cards, menus) are already light, so
+   they're unchanged; we only flip the *shell* tokens and the few hardcoded
+   shell pieces. Everything is set at high specificity so it wins the cascade.
+   ──────────────────────────────────────────────────────────────────────── */
+:root[data-theme="light"] {
+  /* The dark-shell text tokens now read as charcoal on the white desk. */
+  --color-sky: #242424;
+  --color-sky-soft: #5a5a5a;
+  --color-edge: #e6e6e6; /* hairlines on the white shell */
+
+  --color-raise: rgb(0 0 0 / 0.04); /* a faintly raised panel on the white desk */
+  --color-danger: #c62828; /* errors, readable on the white shell */
+
+  --shell-hover: rgb(0 0 0 / 0.055);
+}
+
+/* The white desk: a clean near-white with a faint yellow glow. */
+:root[data-theme="light"] body {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.02'/%3E%3C/svg%3E"),
+    radial-gradient(860px 540px at 85% -8%, rgb(255 194 61 / 0.08), transparent 58%),
+    linear-gradient(165deg, #ffffff, #f3f3f1);
+  background-attachment: fixed;
+}
+
+/* Keyboard focus ring: the same yellow-gold as the dark theme. */
+:root[data-theme="light"] :focus-visible {
+  outline-color: #d99b1f;
+}
+
+/* The glass cards keep their sheen but drop the heavy onyx shadow for a gentle one. */
+:root[data-theme="light"] .glass {
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.95) inset,
+    0 2px 6px rgb(20 28 44 / 0.07),
+    0 18px 40px -22px rgb(20 28 44 / 0.22);
+}
+
+/* The quiet "ghost" button becomes a clean white pill with a hairline on the light desk. */
+:root[data-theme="light"] .ghost-dark {
+  color: var(--color-ink);
+  background: linear-gradient(180deg, #ffffff, rgb(255 255 255 / 0.7));
+  border-color: var(--color-edge);
+  box-shadow: 0 1px 2px rgb(20 28 44 / 0.05);
+}
+:root[data-theme="light"] .ghost-dark:hover {
+  background: #ffffff;
 }

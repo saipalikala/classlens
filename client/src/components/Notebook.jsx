@@ -93,14 +93,17 @@ export default function Notebook({ href, blank, ribbon, angled, children }) {
       >
         {!blank && (
           <>
-            {/* Cloth spine, with a thin highlight where it meets the cover and a soft shading at the hinge. */}
-            <span className="absolute inset-y-0 left-0 w-5 bg-ink" />
-            <span className="absolute inset-y-0 left-5 w-px bg-white/40" />
-            <span className="absolute inset-y-0 left-[21px] w-3 bg-gradient-to-r from-black/10 to-transparent" />
+            {/* Binding: the cover darkened down the fold — no metal. */}
+            <span
+              className="absolute inset-y-0 left-0 w-4"
+              style={{ background: "linear-gradient(90deg, rgba(0,0,0,0.42), rgba(0,0,0,0.12) 55%, transparent)" }}
+            />
+            <span className="absolute inset-y-0 left-4 w-px bg-white/10" />
+            <span className="absolute inset-y-0 left-[18px] w-3 bg-gradient-to-r from-black/12 to-transparent" />
           </>
         )}
         <div
-          className={`absolute inset-x-0 top-[17%] max-sm:top-5 space-y-2 rounded-md bg-white p-3.5 shadow-sm ${
+          className={`absolute inset-x-0 top-[17%] max-sm:top-5 space-y-2 rounded-md bg-white p-3.5 text-ink shadow-sm ${
             blank ? "mx-4" : "ml-9 mr-4"
           }`}
         >
@@ -133,8 +136,8 @@ export default function Notebook({ href, blank, ribbon, angled, children }) {
             className="h-9 w-4 shrink-0 bg-brand transition-[height] group-hover:h-11"
             style={{ clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%)" }}
           />
-          <span className="min-w-0 pt-2.5 text-[14px] leading-snug">
-            <span className="text-soft">Continue </span>
+          <span className="min-w-0 pt-2.5 text-[14px] leading-snug text-sky">
+            <span className="text-sky-soft">Continue </span>
             <span className="group-hover:underline group-hover:underline-offset-4">{ribbon.title}</span>
           </span>
         </a>

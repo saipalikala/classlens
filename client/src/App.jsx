@@ -81,7 +81,7 @@ export default function App() {
   else if (page === "class" && error) content = <HomePage error={error} code={code} />;
   else if (page === "class" && room) content = <ClassPage key={code} room={room} id={id} onJoined={refresh} />;
   else if (page === "class" && code)
-    content = <p className="animate-thinking pt-[35vh] text-center text-soft">Opening your notebook</p>;
+    content = <p className="animate-thinking pt-[35vh] text-center text-sky-soft">Opening your notebook</p>;
 
   return (
     <AuthProvider>

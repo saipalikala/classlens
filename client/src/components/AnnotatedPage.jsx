@@ -225,7 +225,7 @@ export default function AnnotatedPage({
 
   return (
     <div className="relative flex h-full flex-col">
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden lg:[scrollbar-gutter:stable]">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-paper text-ink lg:[scrollbar-gutter:stable]">
         <div ref={canvas} className="relative flex" style={{ minHeight: wide ? `max(100%, ${layout.height}px)` : "100%" }}>
           <div ref={page} onClick={onPageClick} className="code-view min-w-0 flex-1">
             {children}
@@ -275,7 +275,7 @@ export default function AnnotatedPage({
               ),
             )}
             {wide && openId !== DRAFT && (
-              <div className="pointer-events-none sticky bottom-0 bg-gradient-to-t from-white from-75% to-transparent pb-4 pl-7 pr-6 pt-10">
+              <div className="pointer-events-none sticky bottom-0 bg-gradient-to-t from-paper from-75% to-transparent pb-4 pl-7 pr-6 pt-10">
                 {openId === null && (
                   <button
                     onClick={writeHere}

@@ -20,7 +20,7 @@ export function Avatar({ user, size = 32 }) {
   return (
     <span
       style={style}
-      className="flex shrink-0 items-center justify-center rounded-full bg-ink text-[14px] font-medium text-white"
+      className="flex shrink-0 items-center justify-center rounded-full bg-[#2a2a2a] text-[14px] font-medium text-white"
     >
       {(user.name || user.email || "?").trim()[0].toUpperCase()}
     </span>
@@ -51,7 +51,7 @@ export default function Account() {
       <a
         href="#/signin"
         onClick={rememberPlace}
-        className="ml-1 whitespace-nowrap rounded-md border border-line px-3 py-1.5 hover:bg-fill"
+        className="ghost-dark ml-1 whitespace-nowrap rounded-md px-3 py-1.5"
       >
         Sign in
       </a>
@@ -65,12 +65,12 @@ export default function Account() {
         aria-expanded={open}
         aria-label={`Account: ${user.name}`}
         title={user.name}
-        className="flex rounded-full hover:ring-4 hover:ring-fill"
+        className="flex rounded-full hover:ring-4 hover:ring-[color:var(--shell-hover)]"
       >
         <Avatar user={user} />
       </button>
       {open && (
-        <div className="animate-pop-in absolute right-0 top-full z-40 mt-2 w-64 rounded-xl border border-line bg-white p-1.5 shadow-xl shadow-black/10">
+        <div className="animate-pop-in absolute right-0 top-full z-40 mt-2 w-64 rounded-xl border border-line bg-white p-1.5 text-ink shadow-xl shadow-black/40">
           <div className="flex items-center gap-3 px-3 py-2.5">
             <Avatar user={user} size={38} />
             <div className="min-w-0">

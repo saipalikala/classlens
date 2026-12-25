@@ -20,7 +20,7 @@ const TABS = [
 const Message = ({ children }) => (
   <div className="min-h-full">
     <Header path={<Crumb href="#/teach">Classes you teach</Crumb>} />
-    <p className="mx-auto max-w-md px-6 pt-[25vh] text-center text-[16px] text-soft">{children}</p>
+    <p className="mx-auto max-w-md px-6 pt-[25vh] text-center text-[16px] text-sky-soft">{children}</p>
   </div>
 );
 
@@ -56,7 +56,7 @@ function NewClass({ autoFocus }) {
         {error && <p className="text-[13px] text-red-700">{error}</p>}
         <button
           disabled={!name.trim()}
-          className="w-full rounded-md bg-ink py-2 text-[14.5px] font-medium text-white hover:bg-black disabled:bg-fill disabled:text-soft"
+          className="btn-chrome w-full rounded-md py-2 text-[14.5px] font-medium"
         >
           Create class
         </button>
@@ -78,7 +78,7 @@ function StartPage() {
         </h1>
         <SignInNote>Sign in to open your classes on any device, without a private link.</SignInNote>
         {classes.length === 0 && (
-          <p className="mt-4 max-w-[50ch] text-[17px] leading-relaxed text-soft">
+          <p className="mt-4 max-w-[50ch] text-[17px] leading-relaxed text-sky-soft">
             Share your notes with a class code. When students don't understand something, you see it on your dashboard.
           </p>
         )}
@@ -131,17 +131,17 @@ function Dashboard({ code, secret }) {
 
   // A new class needs notes first; after that, what matters is where students are stuck.
   const current = tab || (room.materials.length ? "stuck" : "notes");
-  const link = "underline decoration-stone-300 underline-offset-4 hover:text-ink";
+  const link = "underline decoration-sky-soft/40 underline-offset-4 hover:text-sky";
 
   return (
     <div className="min-h-full">
       <Header path={<Crumb href="#/teach">Classes you teach</Crumb>} />
       <main className="mx-auto max-w-[760px] px-6 pb-24 pt-10 sm:pt-14">
         <h1 className="break-words text-[28px] font-medium leading-tight tracking-tight sm:text-[40px]">{room.name}</h1>
-        <p className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[14.5px] text-soft">
+        <p className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-[14.5px] text-sky-soft">
           <span>
             Class code{" "}
-            <strong className="ml-1 select-all font-mono text-[20px] font-semibold tracking-wider text-ink">{code}</strong>
+            <strong className="ml-1 select-all font-mono text-[20px] font-semibold tracking-wider text-sky">{code}</strong>
           </span>
           <button onClick={() => copy("student", `/class/${code}`)} className={link}>
             {copied === "student" ? "Copied" : "Copy student link"}
@@ -157,22 +157,22 @@ function Dashboard({ code, secret }) {
           )}
         </p>
 
-        <div role="tablist" className="mt-8 flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line text-[15px]">
+        <div role="tablist" className="mt-8 flex gap-6 overflow-x-auto overflow-y-hidden border-b border-edge text-[15px]">
           {TABS.map(([key, label]) => (
             <button
               key={key}
               role="tab"
               aria-selected={current === key}
               onClick={() => setTab(key)}
-              className={`shrink-0 border-b-2 pb-3 ${current === key ? "border-ink font-medium" : "border-transparent text-soft hover:text-ink"}`}
+              className={`shrink-0 border-b-2 pb-3 ${current === key ? "border-sky font-medium" : "border-transparent text-sky-soft hover:text-sky"}`}
             >
               {label}
-              {key === "students" && data.roster.length > 0 && <span className="ml-1.5 text-soft">{data.roster.length}</span>}
+              {key === "students" && data.roster.length > 0 && <span className="ml-1.5 text-sky-soft">{data.roster.length}</span>}
             </button>
           ))}
         </div>
-        {error && <p className="pt-4 text-[14.5px] text-red-700">{error}</p>}
-        <div className="pt-8">
+        {error && <p className="pt-4 text-[14.5px] text-danger">{error}</p>}
+        <div className="glass mt-6 rounded-2xl p-6 sm:p-7">
           {current === "notes" ? (
             <Materials code={code} secret={secret} materials={room.materials} onChange={refresh} />
           ) : (
